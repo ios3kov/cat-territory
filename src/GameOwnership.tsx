@@ -7,7 +7,11 @@ import { BEFORE_GAME_RELEASE_EVENT, setGameOwnership } from './gameOwnership';
 const LOCK = 'cat-territory-active-game-v1';
 const SIGNAL = 'cat-territory-tab-transfer-v1';
 type State = 'checking' | 'active' | 'waiting' | 'unavailable';
-type Signal = { type: 'request' | 'released'; target: string; nonce: string };
+type Signal = {
+  type: 'request' | 'released' | 'acquired';
+  target: string;
+  nonce: string;
+};
 const messageId = () =>
   crypto.randomUUID?.() ?? `${Date.now()}-${Math.random()}`;
 
@@ -19,8 +23,16 @@ export function GameOwnership({ children }: { children: ReactNode }) {
   useEffect(() => {
     let cancelled = false;
     let suspended = document.visibilityState === 'hidden';
-    let claiming = false;
-    let pendingRequest: string | undefined;
+    type Intent = { nonce: string; seenOwners: Set<string> };
+    type Attempt = {
+      controller: AbortController;
+      generation: number;
+      intent?: Intent;
+      activated: boolean;
+    };
+    let generation = 0;
+    let intent: Intent | undefined;
+    let attempt: Attempt | undefined;
     let retry: number | undefined;
     let release: (() => void) | undefined;
     let lease: Promise<unknown> | undefined;
@@ -36,50 +48,81 @@ export function GameOwnership({ children }: { children: ReactNode }) {
       channel?.postMessage(message);
       storageSet(SIGNAL, JSON.stringify(message));
     };
-    const claim = () =>
-      new Promise<boolean>((resolve) => {
-        if (cancelled || suspended || claiming || release) {
-          resolve(Boolean(release));
-          return;
-        }
-        if (!navigator.locks) {
+    const cancelPending = () => {
+      generation++;
+      clearTimeout(retry);
+      intent = undefined;
+      const pending = attempt;
+      attempt = undefined;
+      pending?.controller.abort();
+    };
+    const claim = (explicit?: Intent) => {
+      if (cancelled || suspended || release || attempt) return;
+      if (!navigator.locks) {
+        intent = undefined;
+        setState('unavailable');
+        return;
+      }
+      const current: Attempt = {
+        controller: new AbortController(),
+        generation,
+        intent: explicit,
+        activated: false,
+      };
+      attempt = current;
+      const failed = () => {
+        if (attempt !== current || current.activated) return;
+        attempt = undefined;
+        if (intent === current.intent) intent = undefined;
+        clearTimeout(retry);
+        if (!cancelled && !current.controller.signal.aborted)
           setState('unavailable');
-          resolve(false);
-          return;
-        }
-        claiming = true;
-        try {
-          lease = navigator.locks
-            .request(LOCK, { ifAvailable: true }, async (lock) => {
-              claiming = false;
-              if (cancelled || suspended) {
-                resolve(false);
+      };
+      try {
+        lease = navigator.locks
+          .request(
+            LOCK,
+            explicit
+              ? { signal: current.controller.signal }
+              : { ifAvailable: true },
+            async (lock) => {
+              if (
+                attempt !== current ||
+                current.generation !== generation ||
+                current.controller.signal.aborted ||
+                cancelled ||
+                suspended ||
+                document.visibilityState === 'hidden' ||
+                (explicit && intent !== explicit)
+              )
                 return;
-              }
               if (!lock) {
                 setState('waiting');
-                resolve(false);
                 return;
               }
+              current.activated = true;
+              attempt = undefined;
+              intent = undefined;
+              clearTimeout(retry);
               await new Promise<void>((unlock) => {
                 release = unlock;
-                pendingRequest = undefined;
                 setGameOwnership(true);
                 setState('active');
-                resolve(true);
+                // A requester may have signalled before this queued grant.
+                // Announce the new lease so still-waiting intents can ask it.
+                send('acquired', id, messageId());
               });
-            })
-            .catch(() => {
-              claiming = false;
-              if (!cancelled) setState('unavailable');
-              resolve(false);
-            });
-        } catch {
-          claiming = false;
-          setState('unavailable');
-          resolve(false);
-        }
-      });
+            },
+          )
+          .then(() => {
+            // A released lease must not finalize a newer attempt.
+            if (!current.activated && attempt === current) attempt = undefined;
+          })
+          .catch(failed);
+      } catch {
+        failed();
+      }
+    };
     const yieldGame = async (request?: Signal) => {
       if (!release) return;
       const unlock = release,
@@ -106,11 +149,18 @@ export function GameOwnership({ children }: { children: ReactNode }) {
       if (message.type === 'request' && message.target !== id)
         void yieldGame(message as Signal);
       else if (
-        message.type === 'released' &&
-        message.target === id &&
-        message.nonce === pendingRequest
-      )
-        void claim();
+        message.type === 'acquired' &&
+        message.target !== id &&
+        intent &&
+        attempt?.intent === intent &&
+        !suspended &&
+        document.visibilityState !== 'hidden'
+      ) {
+        const owner = JSON.stringify([message.target, message.nonce]);
+        if (intent.seenOwners.has(owner)) return;
+        intent.seenOwners.add(owner);
+        send('request', id, intent.nonce);
+      }
     };
     const storage = (event: StorageEvent) => {
       if (event.key !== SIGNAL || !event.newValue) return;
@@ -122,6 +172,7 @@ export function GameOwnership({ children }: { children: ReactNode }) {
     };
     const hide = () => {
       suspended = true;
+      cancelPending();
       void yieldGame();
     };
     const show = () => {
@@ -139,17 +190,24 @@ export function GameOwnership({ children }: { children: ReactNode }) {
     document.addEventListener('visibilitychange', visibility);
     action.current = () => {
       suspended = document.visibilityState === 'hidden';
-      clearTimeout(retry);
-      void claim().then((owned) => {
-        if (!owned && !cancelled && !suspended && navigator.locks) {
-          pendingRequest = messageId();
-          send('request', id, pendingRequest);
-          // The owner may have closed after our first attempt, without replying.
-          retry = window.setTimeout(() => {
-            void claim();
-          }, 150);
-        }
-      });
+      cancelPending();
+      if (cancelled || suspended || release) return;
+      const next: Intent = { nonce: messageId(), seenOwners: new Set() };
+      intent = next;
+      claim(next);
+      if (intent !== next) return;
+      send('request', id, next.nonce);
+      // One fallback can recover a delayed signal; acquisition itself waits
+      // in the native queue and never polls availability.
+      retry = window.setTimeout(() => {
+        if (
+          !cancelled &&
+          !suspended &&
+          document.visibilityState !== 'hidden' &&
+          intent === next
+        )
+          send('request', id, next.nonce);
+      }, 150);
     };
     // StrictMode immediately tears down its first effect. Do not enqueue that
     // cancelled effect's request ahead of the live owner's request.
@@ -158,7 +216,7 @@ export function GameOwnership({ children }: { children: ReactNode }) {
     });
     return () => {
       cancelled = true;
-      clearTimeout(retry);
+      cancelPending();
       action.current = () => undefined;
       window.removeEventListener('storage', storage);
       window.removeEventListener('pagehide', hide);

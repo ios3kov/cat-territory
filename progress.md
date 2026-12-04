@@ -169,3 +169,23 @@ A stable clock reader calculates elapsed time at every save. Victory stops the c
 - Build, lint, typecheck and scoped formatting passed. The new counter required an explicit nullable return type; the corrected typecheck passed.
 - Before/after JSON and source hashes: `../fix-work/f14/before-cold-results.json`, `after-cold-results.json`, `comparison.json`, `after-profile-results.json`, `optimized-levels.json`.
 - Logs: `../fix-work/logs/f14-solver.log`, `f14-before-cold.log`, `f14-after-cold.log`, `f14-profile-check.log`, `f14-after-build.log`, `f14-lint.log`, `f14-typecheck.log`, `f14-format.log`.
+
+## Final acceptance: ownership follow-up
+
+- The original full local Chromium passed 400 cases with 32 expected skips. WebKit passed 175 with 12 expected skips and one F06 landscape failure.
+- Bounded native-lock probes confirmed unsuccessful availability checks after release signals. Immediate retries, including a retry after native settlement, still needed the frozen 150 ms fallback in some runs.
+- Play here now sends its transfer request and enters an abortable native lock queue. Initial and restored-page checks remain non-blocking ifAvailable requests.
+- Every attempt has an identity and generation. Hide, cleanup and a new explicit action invalidate the previous attempt before aborting it. Late callbacks cannot activate a cancelled or hidden page.
+- A real grant clears its explicit intent before announcing acquired. Only still-waiting explicit intents resend their request; owner and lease nonce deduplicate the two delivery channels.
+- This announcement resolves the three-tab crossing where a request reaches the next owner before its grant. A released owner leaves no stale queued takeover.
+- Tests use the real LockManager with controlled callback delivery and release completion. The late passive callback, three-tab crossing and hidden cancellation all keep Clock frozen during handoff.
+- The previous published product failed the controlled late-callback regression and the three-tab queue precondition. Intermediate unsuccessful fixes and their logs remain in the evidence directory.
+- F02 now verifies the original cat and destination grid explicitly. Its later debounce wait advances Clock only after the first handoff passed.
+- The offline claim helper waits for either the board or Play here before deciding whether to transfer ownership.
+- CI now enables failOnFlakyTests in both base configurations; WebKit inherits it. Config loading confirmed the flag while retaining retries 1 for diagnostics.
+- Final targeted WebKit passed 36/36: six scenarios, both orientations, repeat3, workers2 and retries0.
+- Chromium passed the full audit-fixes and session-metrics scope across three projects: 72/72, workers2 and retries0.
+- A fresh production build passed the backup-veto Offline case across all five projects with repeat3: 15/15, workers1 and retries0. Dist hashes stayed identical.
+- Lint, typecheck, scoped formatting, build, security checks and diff checks passed. Independent review found no blocking issue in the final tested hashes.
+- The original CI Offline result had 109 passes and one retry-dependent backup-veto case. It is not recorded as a clean first-attempt run.
+- Evidence: `../fix-work/ownership-diagnosis/fix-summary.md`, `fix-summary.json`, `fix-after-webkit-queued/`, `fix-after-chromium-queued/`, `fix-after-offline-queued/`, `queued-final-static/` and `final-independent-review.md`.

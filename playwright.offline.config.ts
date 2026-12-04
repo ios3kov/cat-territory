@@ -4,6 +4,7 @@ export default defineConfig({
   workers: 1,
   timeout: 45000,
   retries: process.env.CI ? 1 : 0,
+  failOnFlakyTests: Boolean(process.env.CI),
   reporter: 'list',
   use: {
     launchOptions: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE

@@ -136,8 +136,10 @@ async function updated(page: Page, version: string) {
 }
 async function claim(page: Page) {
   const button = page.getByRole('button', { name: 'Play here' });
+  const grid = page.getByRole('grid');
+  await expect(grid.or(button).first()).toBeVisible();
   if (await button.isVisible()) await button.click();
-  await expect(page.getByRole('grid')).toBeVisible();
+  await expect(grid).toBeVisible();
 }
 async function releaseLatePointer(page: Page) {
   await page.evaluate(() =>
