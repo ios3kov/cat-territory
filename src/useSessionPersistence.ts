@@ -20,10 +20,10 @@ export function useSessionPersistence(snapshot: Snapshot) {
   const latest = useRef(snapshot),
     timer = useRef<number | null>(null);
   latest.current = snapshot;
-  const flush = useCallback(() => {
+  const flush = useCallback((event?: Event) => {
     const c = latest.current;
-    if (c.persist && hasGameOwnership())
-      saveLevelSession(
+    if (c.persist && hasGameOwnership()) {
+      const saved = saveLevelSession(
         c.levelId,
         c.board,
         c.readSeconds(),
@@ -34,6 +34,10 @@ export function useSessionPersistence(snapshot: Snapshot) {
         c.level,
         c.undos,
       );
+      if (!saved) event?.preventDefault();
+      return saved;
+    }
+    return true;
   }, []);
   useEffect(() => {
     if (timer.current !== null) clearTimeout(timer.current);

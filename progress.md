@@ -17,7 +17,7 @@ Use the existing Playwright suites and targeted regression cases.
 | F04: reversed adaptation | Fixed | 10 phases; 31 actual variants across 5–10 cells per side; exact base JSON; 10 Chromium identity cases |
 | F05: Undo count lost | Fixed | 5 Chromium and 10 WebKit cases; resume, handoff, legacy, Restart, invalid metadata; visual smoke |
 | F06: hidden time lost | Fixed | 12 combined Chromium and 10 WebKit cases; frozen ticks, update/pagehide/handoff, victory/records/next; visual smoke |
-| F07: update interrupts another tab | Pending | Two clients and active input |
+| F07: update interrupts another tab | Fixed | All-client agreement; 12 Chromium and 12 WebKit safety cases; 25 offline matrix cases; retries 0 |
 | F08: headers excluded from release | Pending | Headers-only release |
 | F09: invalid cache metadata | Pending | Corruption and recovery |
 | F10: offline icon URL mismatch | Pending | Exact manifest URLs offline |
@@ -61,3 +61,20 @@ Undo count persists independently of board history. Legacy and invalid counters 
 ## F06 notes
 
 A stable clock reader calculates elapsed time at every save. Victory stops the clock once and uses the same final seconds for score, records, adaptation and telemetry. Stopped transitions run after commit, not during render. Tests advance wall time without running timer callbacks, check repeated saves, and verify Restart and next-level resets. Legacy unstarted clocks retain their elapsed value. Lint/typecheck and visual smoke passed.
+
+## F07 notes
+
+- Protocol v2 asks every scoped window to prepare before activation. Each reply uses a port bound to that client.
+- Quiet time, held pointers, composition and editable fields block readiness and reload. Element blur does not clear held pointers.
+- A cancelable save precedes READY and reload. Session failures and recovery-backup failures veto both steps.
+- Preparation preserves GameOwnership. Persistence still reads fresh elapsed seconds and saves the Undo count.
+- A late client restarts agreement. Unresponsive clients never authorize activation through a timeout.
+- Old release caches remain until every current document reports the active release. Older documents can load their cached lazy modules.
+- Installation, activation and cleanup share a cache lock. Cleanup rechecks the active worker before deletion, including rollback races.
+- Legacy messages without protocol remain waiting. The first upgrade from the legacy worker requires closing every legacy window.
+- The initial offline fixture copies the published dist byte-for-byte. Only separate release copies change assets or test metadata.
+- Chromium passed 12 safety cases; WebKit portrait passed the same 12. The five existing scenarios passed all five projects: 25/25.
+- All browser checks used retries 0. Build, lint, typecheck, security checks and scoped formatting passed.
+- Main pointer/blur and ownership tests use native mouse events. Composition, after-READY input and hidden lifecycle races are simulated explicitly.
+- Logs: `../fix-work/logs/f07-focused.log`, `f07-hidden-handoff.log`, `f07-webkit-safety.log`, `f07-offline.log`.
+- F08 header hashing and F10 query-bearing icons remain separate pending fixes.

@@ -23,9 +23,23 @@ export async function buildOfflineWorker(outDir) {
   }
   await visit(outDir);
   paths.sort();
+  const htmlPath = join(outDir, 'index.html');
+  const originalHtml = await readFile(htmlPath, 'utf8');
+  const meta =
+    '<meta name="cat-territory-release" content="__RELEASE_VERSION__">';
+  const metaPattern = /<meta name="cat-territory-release" content="[^"]*">/;
+  // The document identifies its own release after a newer worker claims it.
+  // Normalize the marker before hashing so repeated builds are idempotent.
+  const html = metaPattern.test(originalHtml)
+    ? originalHtml.replace(metaPattern, meta)
+    : originalHtml.replace('</head>', `${meta}\n</head>`);
   const hash = createHash('sha256').update(template);
   for (const path of paths)
-    hash.update(path).update(await readFile(join(outDir, path)));
+    hash
+      .update(path)
+      .update('\0')
+      .update(path === 'index.html' ? html : await readFile(join(outDir, path)))
+      .update('\0');
   const version = hash.digest('hex').slice(0, 20);
   const worker = template
     .replace('__RELEASE_VERSION__', version)
@@ -34,5 +48,9 @@ export async function buildOfflineWorker(outDir) {
       JSON.stringify(paths.map((path) => './' + path)),
     );
   await writeFile(join(outDir, 'sw.js'), worker);
+  await writeFile(
+    htmlPath,
+    html.replace(meta, meta.replace('__RELEASE_VERSION__', version)),
+  );
   return { version, paths };
 }
