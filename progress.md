@@ -189,3 +189,12 @@ A stable clock reader calculates elapsed time at every save. Victory stops the c
 - Lint, typecheck, scoped formatting, build, security checks and diff checks passed. Independent review found no blocking issue in the final tested hashes.
 - The original CI Offline result had 109 passes and one retry-dependent backup-veto case. It is not recorded as a clean first-attempt run.
 - Evidence: `../fix-work/ownership-diagnosis/fix-summary.md`, `fix-summary.json`, `fix-after-webkit-queued/`, `fix-after-chromium-queued/`, `fix-after-offline-queued/`, `queued-final-static/` and `final-independent-review.md`.
+
+## Final acceptance: reload color readiness
+
+- CI47405989167 passed all 182 WebKit and 110 Offline cases. Chromium reported 408 passes, 32 skips and one flaky color-reload case.
+- `failOnFlakyTests` correctly rejected the Chromium job and production gate.
+- The failing read returned an empty array immediately after reload. Its error context already showed the grid and all 25 cells, without Game paused.
+- The color test now waits for the complete board after reload, then performs the same exact region/color comparison. No timeout or color assertion changed.
+- All three Chromium projects passed repeat3 with workers2 and retries0: 9/9. Independent review found no weakened assertion.
+- The following PR CI run will check the updated tree. Evidence: `../fix-work/colors-reload/` and `../fix-work/github-final/candidate-2/`.
