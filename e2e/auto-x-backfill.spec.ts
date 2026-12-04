@@ -65,7 +65,7 @@ const markedCells = async (page: Page) =>
   );
 const savedSession = (page: Page) =>
   page.evaluate((sessionKey) => {
-    window.dispatchEvent(new Event('pagehide'));
+    window.dispatchEvent(new Event('cat-territory:before-update'));
     const raw = localStorage.getItem(sessionKey);
     return raw ? JSON.parse(raw) : null;
   }, data.sessionKey);

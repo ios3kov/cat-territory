@@ -46,7 +46,7 @@ test('palette has stronger chroma and more separation without duplicate colors',
   expect(minimum(current)).toBeGreaterThan(minimum(old) * 1.2);
 });
 
-test('idle cats have distinct visible motion and pause in hidden tabs', async ({
+test('idle cats have distinct motion and restore after a hidden tab suspends', async ({
   page,
 }, testInfo) => {
   await page.addInitScript(
@@ -86,9 +86,20 @@ test('idle cats have distinct visible motion and pause in hidden tabs', async ({
     });
     document.dispatchEvent(new Event('visibilitychange'));
   });
+  await expect(page.getByRole('grid')).toHaveCount(0);
+  await expect(bodies).toHaveCount(0);
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      value: 'visible',
+    });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await expect(bodies).toHaveCount(3);
   for (const body of await bodies.all())
-    await expect(body).toHaveCSS('animation-play-state', 'paused');
+    await expect(body).toHaveCSS('animation-play-state', 'running');
   await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(bodies).toHaveCount(3);
   for (const body of await bodies.all())
     await expect(body).toHaveCSS('animation-name', 'none');
 });
