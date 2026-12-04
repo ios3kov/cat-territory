@@ -1,7 +1,7 @@
 import type { CatalogLevel } from './levelCatalog';
 import { analyzePuzzle } from './puzzleEngine';
 import { isMoonRun } from './progression';
-import { storageGet, storageSet } from './storage';
+import { storageGet, storageRemove, storageSet } from './storage';
 
 /** @deprecated All levels are generated now. Kept temporarily for API compatibility. */
 export const CURATED_LEVEL_COUNT = 0;
@@ -337,14 +337,8 @@ function candidateScore(
   );
 }
 
-function valid(level: CatalogLevel, size: number, source: LevelPlan['source']) {
-  if (
-    level.source !== source ||
-    !Array.isArray(level.starterCats) ||
-    level.starterCats.length !== 0 ||
-    !Number.isFinite(level.logicalScore) ||
-    level.logicalScore < 0
-  )
+function valid(level: CatalogLevel, size: number) {
+  if (!Array.isArray(level.starterCats) || level.starterCats.length !== 0)
     return false;
   if (
     !Array.isArray(level.solution) ||
@@ -394,14 +388,27 @@ export function isGeneratedLevel(
   levelIndex: number,
   value: unknown,
 ): value is CatalogLevel {
-  if (!value || typeof value !== 'object') return false;
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   const index = normalizeIndex(levelIndex),
     plan = levelPlan(index),
     level = value as CatalogLevel;
   return (
     level.id === expectedId(index, plan.size) &&
     level.size === plan.size &&
-    valid(level, plan.size, plan.source)
+    typeof level.name === 'string' &&
+    level.name.trim().length > 0 &&
+    (level.difficulty === 'Easy' ||
+      level.difficulty === 'Medium' ||
+      level.difficulty === 'Hard') &&
+    Number.isSafeInteger(level.searchNodes) &&
+    level.searchNodes >= 0 &&
+    Number.isSafeInteger(level.logicalScore) &&
+    level.logicalScore >= 0 &&
+    level.source === plan.source &&
+    level.chapter === plan.chapter &&
+    level.chapterName === plan.chapterName &&
+    level.special === (isMoonRun(index) ? 'moon-run' : undefined) &&
+    valid(level, plan.size)
   );
 }
 
@@ -411,17 +418,22 @@ function generatedStorageKey(index: number, phaseOffset = 0) {
     : `${PERSISTED_LEVEL_PREFIX}${index}-adaptive-v2-${Math.trunc(phaseOffset)}`;
 }
 
-export function readGenerated(levelIndex: number, phaseOffset = 0) {
-  const index = normalizeIndex(levelIndex),
-    key = generatedStorageKey(index, phaseOffset),
-    raw = storageGet(key);
-  if (!raw) return null;
+function readGeneratedKey(index: number, key: string) {
+  const raw = storageGet(key);
+  if (raw === null) return null;
   try {
-    const level = JSON.parse(raw) as CatalogLevel;
-    return isGeneratedLevel(index, level) ? level : null;
+    const level: unknown = JSON.parse(raw);
+    if (isGeneratedLevel(index, level)) return level;
   } catch {
-    return null;
+    /* Malformed JSON is discarded just like an invalid level schema. */
   }
+  storageRemove(key);
+  return null;
+}
+
+export function readGenerated(levelIndex: number, phaseOffset = 0) {
+  const index = normalizeIndex(levelIndex);
+  return readGeneratedKey(index, generatedStorageKey(index, phaseOffset));
 }
 
 // Old sessions did not record their variant. This reader intentionally keeps
@@ -431,12 +443,7 @@ export function readLegacyGenerated(levelIndex: number, phaseOffset = 0) {
   const key = `cat-territory-generated-v5-${index}${
     phaseOffset === 0 ? '' : `-adaptive-${Math.trunc(phaseOffset)}`
   }`;
-  try {
-    const level: unknown = JSON.parse(storageGet(key) ?? 'null');
-    return isGeneratedLevel(index, level) ? level : null;
-  } catch {
-    return null;
-  }
+  return readGeneratedKey(index, key);
 }
 
 export function rememberGenerated(

@@ -19,7 +19,7 @@ Use the existing Playwright suites and targeted regression cases.
 | F06: hidden time lost | Fixed | 12 combined Chromium and 10 WebKit cases; frozen ticks, update/pagehide/handoff, victory/records/next; visual smoke |
 | F07: update interrupts another tab | Fixed | All-client agreement; 12 Chromium and 12 WebKit safety cases; 25 offline matrix cases; retries 0 |
 | F08: headers excluded from release | Fixed | All three hosting controls affect release; 4 Chromium and 4 WebKit cases; offline navigation policy |
-| F09: invalid cache metadata | Pending | Corruption and recovery |
+| F09: invalid cache metadata | Fixed | 17 Chromium and 4 WebKit cases; cold corruption, pin recovery, retained moves; lint/typecheck |
 | F10: offline icon URL mismatch | Pending | Exact manifest URLs offline |
 | F11: vulnerable development tools | Pending | Full npm audit and gates |
 | F12: release hardening | Pending | Immutable actions, tested artifact, branch rules |
@@ -87,3 +87,16 @@ A stable clock reader calculates elapsed time at every save. Victory stops the c
 - Eight focused cases passed with retries 0. Build, security check and scoped formatting passed.
 - The loopback HTTP fixture applies the hosting policy except its HTTPS transport directive. Production headers and built artifact bytes remain unchanged. HTTPS transport behavior is not claimed by this test.
 - Log: `../fix-work/logs/f08-tests.log`.
+
+## F09 notes
+
+- Shared validation checks names, difficulty labels, safe integer analysis counters and index-specific chapter/source/special metadata before rendering.
+- Current and legacy cache readers remove only the rejected key, including malformed JSON and empty strings. Failed removal still returns a cache miss.
+- Generator selection, base v5 keys, adaptive-v2 keys, legacy v5 keys and pin schema remain unchanged.
+- Valid pinned puzzles retain priority over corrupted generated caches. An invalid pin can recover the same geometry and saved moves from a compatible valid cache.
+- A damaged pin without another compatible copy still follows F03's session backup path; metadata validation does not reconstruct missing puzzle data.
+- Chromium passed all seven F09 cases and all ten existing puzzle-identity cases. WebKit portrait passed the four browser cases; three pure cases intentionally run only in Chromium.
+- Cold corruption tests exercise real Worker regeneration for an object name and a Moon Run with null difficulty. Both preserve the exact expected base puzzle after recovery and reload.
+- Pin tests retain cats, X marks, history, elapsed time, mistakes, hint usage and Undo count. Current and legacy readers preserve unrelated saves and pins.
+- All browser runs used retries 0. Lint, typecheck, scoped formatting and diff checks passed.
+- Logs: `../fix-work/logs/f09-chromium.log`, `f09-webkit.log`, `f09-lint.log`, `f09-typecheck.log`, `f09-format.log`.
