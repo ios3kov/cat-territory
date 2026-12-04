@@ -119,3 +119,18 @@ A stable clock reader calculates elapsed time at every save. Victory stops the c
 - CI now runs both `audit:prod` and the full `audit:all` at moderate severity.
 - Format, lint, typecheck, build, security check and a25-cell visual smoke passed. Final browser suites run after the remaining fixes.
 - Evidence: `../fix-work/dependency-audit-before.json`, `dependency-audit-after-f11.json`, `dependency-paths-after-f11.json` and `logs/f11-*.log`.
+
+## F12 notes
+
+- Code complete. The static job builds once and uploads an immutable build artifact with a SHA256 manifest.
+- Offline and performance jobs download that artifact by ID. They validate and copy only its dist, then validate the actual tested root dist again.
+- The production gate requires every check and matching build IDs and SHAs. It binds the original build attempt to the current gate attempt.
+- A partial rerun can reuse the same checked build. A newly rebuilt artifact cannot reuse old consumer results; the gate requests a full rerun.
+- Deploy resolves the exact successful verify run attempt through GitHub. Repository, workflow, main push, SHA, artifact ID, expiry and digest checks precede bundle validation.
+- Downloaded artifacts stay isolated from scripts and configuration. Manifest checks reject changed, missing, extra, unsafe or linked files.
+- Actions use verified full commit SHAs. Checkout does not persist credentials. Deploy uses locked Wrangler 4.171.0 without installation or rebuilding; only its final step receives Cloudflare credentials.
+- Validation passed: 50 Node regressions, actionlint, formatting, lint, typecheck, one production build and security checks. The full dependency audit reports zero vulnerabilities.
+- Two offline cases and all three existing performance scenarios consumed that build. Hash verification passed after both consumers.
+- A local gate-attempt fixture accepted build attempt 1 under gate attempt 2. Wrangler dry-run used its validated assets without credentials; file hashes remained unchanged.
+- Real GitHub partial-rerun validation remains pending until the updated workflow runs. Main branch protection remains pending GitHub sign-in and the external rule change.
+- Evidence: `../fix-work/logs/f12-*.log`, `dependency-audit-after-f12.json`, `f12-actionlint-result.json` and `f12-artifact/`.

@@ -1,5 +1,9 @@
 node_modules/
 dist/
+release-build/
+release-input/
+release-source.json
+.wrangler/
 playwright-report/
 test-results/
 .DS_Store
