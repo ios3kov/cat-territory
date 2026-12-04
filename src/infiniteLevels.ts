@@ -374,6 +374,27 @@ function expectedId(index: number, size: number) {
     : `endless-v5-${index}-${size}`;
 }
 
+export function generatedLevelId(levelIndex: number) {
+  const index = normalizeIndex(levelIndex);
+  return expectedId(index, levelPlan(index).size);
+}
+
+// Shared by the generated cache and the durable copy of an active puzzle.
+export function isGeneratedLevel(
+  levelIndex: number,
+  value: unknown,
+): value is CatalogLevel {
+  if (!value || typeof value !== 'object') return false;
+  const index = normalizeIndex(levelIndex),
+    plan = levelPlan(index),
+    level = value as CatalogLevel;
+  return (
+    level.id === expectedId(index, plan.size) &&
+    level.size === plan.size &&
+    valid(level, plan.size, plan.source)
+  );
+}
+
 function generatedStorageKey(index: number, phaseOffset = 0) {
   return phaseOffset === 0
     ? `${PERSISTED_LEVEL_PREFIX}${index}`
@@ -382,19 +403,27 @@ function generatedStorageKey(index: number, phaseOffset = 0) {
 
 export function readGenerated(levelIndex: number, phaseOffset = 0) {
   const index = normalizeIndex(levelIndex),
-    plan = levelPlan(index),
     key = generatedStorageKey(index, phaseOffset),
     raw = storageGet(key);
   if (!raw) return null;
   try {
     const level = JSON.parse(raw) as CatalogLevel;
-    if (
-      level.id !== expectedId(index, plan.size) ||
-      level.size !== plan.size ||
-      !valid(level, plan.size, plan.source)
-    )
-      return null;
-    return level;
+    return isGeneratedLevel(index, level) ? level : null;
+  } catch {
+    return null;
+  }
+}
+
+// Old sessions did not record their variant. This reader intentionally keeps
+// the v5 key format when the current generator moves to another cache version.
+export function readLegacyGenerated(levelIndex: number, phaseOffset = 0) {
+  const index = normalizeIndex(levelIndex);
+  const key = `cat-territory-generated-v5-${index}${
+    phaseOffset === 0 ? '' : `-adaptive-${Math.trunc(phaseOffset)}`
+  }`;
+  try {
+    const level: unknown = JSON.parse(storageGet(key) ?? 'null');
+    return isGeneratedLevel(index, level) ? level : null;
   } catch {
     return null;
   }

@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef } from 'react';
-import type { CellState } from './game';
+import type { CellState, Level } from './game';
 import { saveLevelSession } from './session';
 import { BEFORE_UPDATE_EVENT } from './serviceWorkerUpdates';
 import { BEFORE_GAME_RELEASE_EVENT, hasGameOwnership } from './gameOwnership';
 type Snapshot = {
   levelId: string;
+  level: Level;
   board: CellState[];
   seconds: number;
   history: CellState[][];
@@ -29,6 +30,7 @@ export function useSessionPersistence(snapshot: Snapshot) {
         c.started,
         c.mistakes,
         c.usedHint ?? false,
+        c.level,
       );
   }, []);
   useEffect(() => {

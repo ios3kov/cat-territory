@@ -382,7 +382,21 @@ function App() {
           )}
         </div>
         <div className="context-slot">
-          {!game.won && game.mistakeNotice ? (
+          {!game.won && game.recoveryNotice ? (
+            <ContextPanel
+              tone="info"
+              icon={<CircleHelp size={18} />}
+              title="Saved game"
+              text="An older save could not be matched. Its original copy is kept on this device."
+            >
+              <button
+                className="hint-reveal-button"
+                onClick={game.dismissRecoveryNotice}
+              >
+                Continue
+              </button>
+            </ContextPanel>
+          ) : !game.won && game.mistakeNotice ? (
             <ContextPanel
               tone="error"
               icon={<X size={18} />}
