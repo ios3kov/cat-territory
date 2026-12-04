@@ -13,7 +13,7 @@ test('clock survives hidden time and restart confirmation expires', async ({
   await page.clock.runFor(3200);
   const snapshot = () =>
     page.evaluate(() => {
-      window.dispatchEvent(new Event('pagehide'));
+      window.dispatchEvent(new Event('cat-territory:before-update'));
       const key = Object.keys(localStorage).find((k) =>
         k.startsWith('cat-territory-session-v3-'),
       );

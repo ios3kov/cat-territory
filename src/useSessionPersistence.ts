@@ -7,7 +7,7 @@ type Snapshot = {
   levelId: string;
   level: Level;
   board: CellState[];
-  seconds: number;
+  readSeconds: () => number;
   history: CellState[][];
   started: boolean;
   mistakes: number;
@@ -26,7 +26,7 @@ export function useSessionPersistence(snapshot: Snapshot) {
       saveLevelSession(
         c.levelId,
         c.board,
-        c.seconds,
+        c.readSeconds(),
         c.history,
         c.started,
         c.mistakes,

@@ -137,3 +137,134 @@ test('F05 invalid Undo metadata does not discard valid board marks', async ({
   );
   expect(counts).toEqual(Array(4).fill({ undos: 0, mark: 1 }));
 });
+
+async function freezeAfterSevenSeconds(page: Page) {
+  const now = await page.evaluate(() => Date.now());
+  await page.clock.pauseAt(now + 1000);
+  await page.locator(`[data-cell-index="${first.wrongCell}"]`).press('Space');
+  await page.clock.runFor(7000);
+  expect((await flush(page)).seconds).toBe(7);
+  return page.evaluate(() => Date.now());
+}
+
+test('F06 update flush reads wall time without a timer tick or double counting', async ({
+  page,
+}) => {
+  await page.clock.install();
+  await start(page);
+  const now = await freezeAfterSevenSeconds(page);
+  await page.clock.setSystemTime(now + 60000);
+  expect((await flush(page)).seconds).toBe(67);
+  await page.clock.setSystemTime(now + 65000);
+  expect((await flush(page)).seconds).toBe(72);
+  await page.getByRole('button', { name: 'Restart', exact: true }).click();
+  await page.getByRole('button', { name: 'Restart?', exact: true }).click();
+  await page.clock.setSystemTime(now + 125000);
+  await page.locator(`[data-cell-index="${first.wrongCell}"]`).press('Space');
+  expect((await flush(page)).seconds).toBe(0);
+});
+
+test('F06 pagehide persists elapsed time while rendering ticks are frozen', async ({
+  page,
+}) => {
+  await page.clock.install();
+  await start(page);
+  const now = await freezeAfterSevenSeconds(page);
+  await page.clock.setSystemTime(now + 60000);
+  await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+  expect(
+    await page.evaluate(
+      (key) => JSON.parse(localStorage.getItem(key)!).seconds,
+      first.sessionKey,
+    ),
+  ).toBe(67);
+  await page.reload();
+  await expect(page.getByRole('grid')).toBeVisible();
+  expect((await flush(page)).seconds).toBe(67);
+});
+
+test('F06 ownership handoff reads elapsed time before releasing the lock', async ({
+  page,
+  context,
+}) => {
+  await page.clock.install();
+  await start(page);
+  const other = await context.newPage();
+  await other.goto('/');
+  await expect(other.getByRole('button', { name: 'Play here' })).toBeVisible();
+  const now = await freezeAfterSevenSeconds(page);
+  await page.clock.setSystemTime(now + 60000);
+  await other.getByRole('button', { name: 'Play here' }).click();
+  await expect(other.getByRole('grid')).toBeVisible();
+  expect((await flush(other)).seconds).toBe(67);
+});
+
+test('F06 victory freezes one fresh time for scoring, records, adaptation and telemetry', async ({
+  page,
+}) => {
+  await page.clock.install();
+  await start(page);
+  await page.evaluate(() => {
+    const key = 'cat-territory-achievements-v2';
+    const saved = JSON.parse(localStorage.getItem(key)!);
+    saved.stats.bestBySize['5'] = 40;
+    localStorage.setItem(key, JSON.stringify(saved));
+  });
+  const now = await freezeAfterSevenSeconds(page);
+  await page.clock.setSystemTime(now + 60000);
+  expect((await finish(page)).seconds).toBe(67);
+  await page.clock.runFor(20);
+  const summary = page.locator('.completion-summary');
+  await expect(summary).toHaveAttribute(
+    'aria-label',
+    /Score 4011\..*Time 1:07\./,
+  );
+  await expect(summary).not.toHaveAttribute('aria-label', /Personal best/);
+  const records = await page.evaluate(() => ({
+    best: JSON.parse(localStorage.getItem('cat-territory-achievements-v2')!)
+      .stats.bestBySize['5'],
+    event: JSON.parse(localStorage.getItem('cat-territory-telemetry-v1')!).find(
+      (event: { name: string }) => event.name === 'level_complete',
+    ),
+  }));
+  expect(records.best).toBe(40);
+  expect(records.event.elapsed).toBe(67);
+  await page.clock.setSystemTime(now + 120000);
+  await page.clock.runFor(2000);
+  await expect(summary).toHaveAttribute('aria-label', /Time 1:07\./);
+  await page
+    .getByRole('button', { name: 'Continue to next level', exact: true })
+    .press('Enter');
+  await page.clock.runFor(200);
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          JSON.parse(localStorage.getItem('cat-territory-active-puzzle-v1')!)
+            .index,
+      ),
+    )
+    .toBe(1);
+  await page.locator('[data-cell-index="0"]').press('Space');
+  const next = await page.evaluate(() => {
+    window.dispatchEvent(new Event('cat-territory:before-update'));
+    const pin = JSON.parse(
+      localStorage.getItem('cat-territory-active-puzzle-v1')!,
+    );
+    return JSON.parse(
+      localStorage.getItem(`cat-territory-session-v3-${pin.level.id}`)!,
+    );
+  });
+  expect(next.seconds).toBe(0);
+});
+
+test('F06 an unstarted legacy clock retains its stored elapsed time', async ({
+  page,
+}) => {
+  await page.clock.install();
+  await start(page, true);
+  const now = await page.evaluate(() => Date.now());
+  await page.clock.pauseAt(now + 1000);
+  await page.clock.setSystemTime(now + 61000);
+  expect((await finish(page)).seconds).toBe(12);
+});

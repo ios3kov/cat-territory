@@ -16,7 +16,7 @@ Use the existing Playwright suites and targeted regression cases.
 | F03: active puzzle variant changes | Fixed | Full puzzle pin; owner-only completion; 20 combined Chromium and 18 WebKit cases; lint/typecheck; visual smoke |
 | F04: reversed adaptation | Fixed | 10 phases; 31 actual variants across 5–10 cells per side; exact base JSON; 10 Chromium identity cases |
 | F05: Undo count lost | Fixed | 5 Chromium and 10 WebKit cases; resume, handoff, legacy, Restart, invalid metadata; visual smoke |
-| F06: hidden time lost | Pending | Hidden lifecycle then flush |
+| F06: hidden time lost | Fixed | 12 combined Chromium and 10 WebKit cases; frozen ticks, update/pagehide/handoff, victory/records/next; visual smoke |
 | F07: update interrupts another tab | Pending | Two clients and active input |
 | F08: headers excluded from release | Pending | Headers-only release |
 | F09: invalid cache metadata | Pending | Corruption and recovery |
@@ -57,3 +57,7 @@ Audit reproductions and baseline logs remain in the sibling `audit-work` directo
 ## F05 notes
 
 Undo count persists independently of board history. Legacy and invalid counters normalize to zero without discarding valid moves. Restart resets the counter; restored sessions and handoff retain it. Three Undo actions survive reload and contribute to the completion result. Lint/typecheck and visual smoke passed.
+
+## F06 notes
+
+A stable clock reader calculates elapsed time at every save. Victory stops the clock once and uses the same final seconds for score, records, adaptation and telemetry. Stopped transitions run after commit, not during render. Tests advance wall time without running timer callbacks, check repeated saves, and verify Restart and next-level resets. Legacy unstarted clocks retain their elapsed value. Lint/typecheck and visual smoke passed.

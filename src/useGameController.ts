@@ -104,8 +104,10 @@ export function useGameController(autoMarksEnabled: boolean) {
   } = usePuzzleHints(initial.session?.usedHint);
   const {
     seconds,
+    readSeconds,
     started: timerStarted,
     start: startTimer,
+    stop: stopTimer,
     restore: restoreClock,
   } = useGameClock(initial.session, won || restartingFromMistakes);
   const mistakesRef = useRef(mistakes),
@@ -135,7 +137,7 @@ export function useGameController(autoMarksEnabled: boolean) {
     levelId: level.id,
     level,
     board,
-    seconds,
+    readSeconds,
     history,
     started: timerStarted,
     mistakes,
@@ -310,21 +312,22 @@ export function useGameController(autoMarksEnabled: boolean) {
     )
       return;
     completedLevelRef.current = level.id;
+    const finalSeconds = stopTimer();
     setWon(true);
     setCompletionReady(false);
-    trackGameplayEvent('level_complete', level.id, levelIndex, seconds);
+    trackGameplayEvent('level_complete', level.id, levelIndex, finalSeconds);
     haptic('win');
     clearLevelSession(level.id, level);
     const previousBest = getBestTimeForSize(level.size),
       summary: CompletionSummary = {
-        ...getSolveResult(level.size, seconds, mistakes, getUsedHint()),
-        personalBest: previousBest === null || seconds < previousBest,
+        ...getSolveResult(level.size, finalSeconds, mistakes, getUsedHint()),
+        personalBest: previousBest === null || finalSeconds < previousBest,
       };
     setCompletionSummary(summary);
     const progress = recordGameCompletion({
       levelIndex,
       size: level.size,
-      seconds,
+      seconds: finalSeconds,
       mistakes,
       usedHint: getUsedHint(),
       undos: undoCountRef.current,
@@ -351,7 +354,7 @@ export function useGameController(autoMarksEnabled: boolean) {
     getUsedHint,
     levelIndex,
     mistakes,
-    seconds,
+    stopTimer,
     solved,
     unlockedLevelIndex,
     won,
