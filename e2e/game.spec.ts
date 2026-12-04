@@ -233,6 +233,7 @@ test.describe('CAT TERRITORY production flows', () => {
     expect(byRegion.size).toBe(levelOne.level.size);
     expect(new Set(byRegion.values()).size).toBe(byRegion.size);
     await page.reload();
+    await expect(cells).toHaveCount(before.length);
     expect(await read()).toEqual(before);
   });
 

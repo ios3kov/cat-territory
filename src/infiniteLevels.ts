@@ -1,7 +1,8 @@
 import type { CatalogLevel } from './levelCatalog';
 import { analyzePuzzle } from './puzzleEngine';
+import { countRegionSolutions } from './regionSearch';
 import { isMoonRun } from './progression';
-import { storageGet, storageSet } from './storage';
+import { storageGet, storageRemove, storageSet } from './storage';
 
 /** @deprecated All levels are generated now. Kept temporarily for API compatibility. */
 export const CURATED_LEVEL_COUNT = 0;
@@ -142,42 +143,6 @@ function createSolution(size: number, random: () => number) {
   return search(0) ? solution : null;
 }
 
-function countSolutions(
-  regions: number[][],
-  limit = 2,
-): { count: number; first: number[] | null } {
-  const size = regions.length,
-    all = (1 << size) - 1,
-    placement = Array<number>(size).fill(-1);
-  let count = 0,
-    first: number[] | null = null;
-  const search = (
-    row: number,
-    columns: number,
-    usedRegions: number,
-    previous: number,
-  ) => {
-    if (row === size) {
-      count++;
-      if (!first) first = [...placement];
-      return;
-    }
-    let available =
-      all & ~(columns | previous | (previous << 1) | (previous >>> 1));
-    while (available && count < limit) {
-      const bit = available & -available;
-      available ^= bit;
-      const col = 31 - Math.clz32(bit),
-        region = 1 << regions[row][col];
-      if (usedRegions & region) continue;
-      placement[row] = col;
-      search(row + 1, columns | bit, usedRegions | region, bit);
-    }
-  };
-  search(0, 0, 0, 0);
-  return { count, first };
-}
-
 function regionConnected(
   regions: number[][],
   region: number,
@@ -271,7 +236,7 @@ function expandRegions(
       for (const [r, c] of frontier.slice(0, 14)) {
         if (!regionConnected(regions, finalRegion, [r, c])) continue;
         regions[r][c] = recipient;
-        const result = countSolutions(regions),
+        const result = countRegionSolutions(regions),
           same = Boolean(
             result.first && result.first.every((v, i) => v === solution[i]),
           );
@@ -293,6 +258,9 @@ function expandRegions(
 const CURVE = [
     0.72, 0.8, 0.9, 1.01, 1.12, 0.84, 0.95, 1.07, 1.18, 1.28,
   ] as const,
+  PHASES_BY_DIFFICULTY = Array.from(CURVE.keys()).sort(
+    (a, b) => CURVE[a] - CURVE[b],
+  ),
   BASE_TARGET: Record<number, number> = {
     5: 7,
     6: 18,
@@ -319,22 +287,23 @@ function penalty(level: CatalogLevel) {
   return imbalance * 0.34 + Math.max(0, dominant - 0.28) * 1.4;
 }
 
-function candidateScore(level: CatalogLevel, special: boolean, phase: number) {
-  const desired = target(level.size, special, phase);
+function candidateScore(
+  level: CatalogLevel,
+  special: boolean,
+  phase: number,
+  basePhase: number,
+) {
+  const desired = target(level.size, special, phase),
+    normalizer = target(level.size, special, basePhase);
+  // Keep the shape penalty's weight fixed across this level's adaptive variants.
   return (
-    Math.abs(level.logicalScore - desired) / Math.max(1, desired) +
+    Math.abs(level.logicalScore - desired) / Math.max(1, normalizer) +
     penalty(level)
   );
 }
 
-function valid(level: CatalogLevel, size: number, source: LevelPlan['source']) {
-  if (
-    level.source !== source ||
-    !Array.isArray(level.starterCats) ||
-    level.starterCats.length !== 0 ||
-    !Number.isFinite(level.logicalScore) ||
-    level.logicalScore < 0
-  )
+function valid(level: CatalogLevel, size: number) {
+  if (!Array.isArray(level.starterCats) || level.starterCats.length !== 0)
     return false;
   if (
     !Array.isArray(level.solution) ||
@@ -374,30 +343,72 @@ function expectedId(index: number, size: number) {
     : `endless-v5-${index}-${size}`;
 }
 
+export function generatedLevelId(levelIndex: number) {
+  const index = normalizeIndex(levelIndex);
+  return expectedId(index, levelPlan(index).size);
+}
+
+// Shared by the generated cache and the durable copy of an active puzzle.
+export function isGeneratedLevel(
+  levelIndex: number,
+  value: unknown,
+): value is CatalogLevel {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const index = normalizeIndex(levelIndex),
+    plan = levelPlan(index),
+    level = value as CatalogLevel;
+  return (
+    level.id === expectedId(index, plan.size) &&
+    level.size === plan.size &&
+    typeof level.name === 'string' &&
+    level.name.trim().length > 0 &&
+    (level.difficulty === 'Easy' ||
+      level.difficulty === 'Medium' ||
+      level.difficulty === 'Hard') &&
+    Number.isSafeInteger(level.searchNodes) &&
+    level.searchNodes >= 0 &&
+    Number.isSafeInteger(level.logicalScore) &&
+    level.logicalScore >= 0 &&
+    level.source === plan.source &&
+    level.chapter === plan.chapter &&
+    level.chapterName === plan.chapterName &&
+    level.special === (isMoonRun(index) ? 'moon-run' : undefined) &&
+    valid(level, plan.size)
+  );
+}
+
 function generatedStorageKey(index: number, phaseOffset = 0) {
   return phaseOffset === 0
     ? `${PERSISTED_LEVEL_PREFIX}${index}`
-    : `${PERSISTED_LEVEL_PREFIX}${index}-adaptive-${Math.trunc(phaseOffset)}`;
+    : `${PERSISTED_LEVEL_PREFIX}${index}-adaptive-v2-${Math.trunc(phaseOffset)}`;
+}
+
+function readGeneratedKey(index: number, key: string) {
+  const raw = storageGet(key);
+  if (raw === null) return null;
+  try {
+    const level: unknown = JSON.parse(raw);
+    if (isGeneratedLevel(index, level)) return level;
+  } catch {
+    /* Malformed JSON is discarded just like an invalid level schema. */
+  }
+  storageRemove(key);
+  return null;
 }
 
 export function readGenerated(levelIndex: number, phaseOffset = 0) {
-  const index = normalizeIndex(levelIndex),
-    plan = levelPlan(index),
-    key = generatedStorageKey(index, phaseOffset),
-    raw = storageGet(key);
-  if (!raw) return null;
-  try {
-    const level = JSON.parse(raw) as CatalogLevel;
-    if (
-      level.id !== expectedId(index, plan.size) ||
-      level.size !== plan.size ||
-      !valid(level, plan.size, plan.source)
-    )
-      return null;
-    return level;
-  } catch {
-    return null;
-  }
+  const index = normalizeIndex(levelIndex);
+  return readGeneratedKey(index, generatedStorageKey(index, phaseOffset));
+}
+
+// Old sessions did not record their variant. This reader intentionally keeps
+// the v5 key format when the current generator moves to another cache version.
+export function readLegacyGenerated(levelIndex: number, phaseOffset = 0) {
+  const index = normalizeIndex(levelIndex);
+  const key = `cat-territory-generated-v5-${index}${
+    phaseOffset === 0 ? '' : `-adaptive-${Math.trunc(phaseOffset)}`
+  }`;
+  return readGeneratedKey(index, key);
 }
 
 export function rememberGenerated(
@@ -477,6 +488,7 @@ export function chooseCandidate(
   floor: number,
   special: boolean,
   phase: number,
+  basePhase = phase,
 ) {
   const qualified = candidates.filter(
     (candidate) => candidate.logicalScore >= floor,
@@ -488,8 +500,8 @@ export function chooseCandidate(
       null,
     );
   return qualified.reduce((best, candidate) =>
-    candidateScore(candidate, special, phase) <
-    candidateScore(best, special, phase)
+    candidateScore(candidate, special, phase, basePhase) <
+    candidateScore(best, special, phase, basePhase)
       ? candidate
       : best,
   );
@@ -501,6 +513,7 @@ function select(
   meta: Parameters<typeof candidate>[3],
   special: boolean,
   phase: number,
+  basePhase: number,
 ) {
   const floor = minimumDifficulty(size, special, phase),
     budget = special ? 96 : floor > 0 ? 72 : 48,
@@ -509,7 +522,7 @@ function select(
     const next = candidate(seed, size, variant, meta);
     if (next) candidates.push(next);
   }
-  return chooseCandidate(candidates, floor, special, phase);
+  return chooseCandidate(candidates, floor, special, phase, basePhase);
 }
 
 export function progressionPhase(index: number) {
@@ -523,7 +536,12 @@ export function progressionPhase(index: number) {
 }
 
 export function adaptiveProgressionPhase(index: number, offset = 0) {
-  return Math.max(0, Math.min(9, progressionPhase(index) + Math.trunc(offset)));
+  // The progression wave includes rest phases. Adapt through difficulty ranks,
+  // preserving that wave at offset zero without reversing at a rest boundary.
+  const rank = PHASES_BY_DIFFICULTY.indexOf(progressionPhase(index));
+  return PHASES_BY_DIFFICULTY[
+    Math.max(0, Math.min(CURVE.length - 1, rank + Math.trunc(offset)))
+  ];
 }
 
 function generate(levelIndex: number, phaseOffset = 0) {
@@ -544,6 +562,7 @@ function generate(levelIndex: number, phaseOffset = 0) {
       },
       special,
       phase,
+      progressionPhase(index),
     );
   if (best) return best;
   throw new Error(`Unable to generate level ${index + 1}.`);

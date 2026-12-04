@@ -1,8 +1,14 @@
 node_modules/
 dist/
+release-build/
+release-input/
+release-source.json
+.wrangler/
 playwright-report/
 test-results/
 .DS_Store
 .env
 .env.*
 !.env.example
+# Recreated from scripts/assets/icon-180.b64 during the build.
+public/icon-180.png

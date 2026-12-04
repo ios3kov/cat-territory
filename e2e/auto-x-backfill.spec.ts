@@ -1,5 +1,6 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { levelData, smartMarkCells } from './helpers/generatedLevel';
+import { test, toggleCat } from './helpers/cat';
 
 const data = levelData(0),
   CATS = data.solutionCells,
@@ -36,17 +37,7 @@ async function start(page: Page) {
 }
 
 async function placeCat(page: Page, index: number, isMobile: boolean) {
-  const cell = page.locator(`[data-cell-index="${index}"]`);
-  if (isMobile) {
-    await cell.scrollIntoViewIfNeeded();
-    const bounds = (await cell.boundingBox())!;
-    const x = bounds.x + bounds.width / 2,
-      y = bounds.y + bounds.height / 2;
-    await page.touchscreen.tap(x, y);
-    await page.waitForTimeout(100);
-    await page.touchscreen.tap(x, y);
-  } else await cell.click({ button: 'right' });
-  await expect(cell.locator('.cat-face')).toHaveCount(1);
+  await toggleCat(page, index, isMobile);
   await page.waitForTimeout(450);
 }
 
@@ -65,7 +56,7 @@ const markedCells = async (page: Page) =>
   );
 const savedSession = (page: Page) =>
   page.evaluate((sessionKey) => {
-    window.dispatchEvent(new Event('pagehide'));
+    window.dispatchEvent(new Event('cat-territory:before-update'));
     const raw = localStorage.getItem(sessionKey);
     return raw ? JSON.parse(raw) : null;
   }, data.sessionKey);
@@ -200,7 +191,6 @@ for (const action of ['undo', 'restart', 'off-on'] as const) {
     page,
     isMobile,
   }) => {
-    await page.clock.install();
     await start(page);
     await placeCat(page, FIRST_TWO[0], isMobile);
     await placeCat(page, FIRST_TWO[1], isMobile);
@@ -257,7 +247,6 @@ test('reduced motion fills immediately and blocked storage does not override the
   page,
   isMobile,
 }) => {
-  await page.clock.install();
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await start(page);
   await page.evaluate(() => {

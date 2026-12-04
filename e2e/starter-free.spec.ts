@@ -1,22 +1,13 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { createHash } from 'node:crypto';
 import { applySmartMarks, createInitialBoard } from '../src/game';
 import { getLevel } from '../src/infiniteLevels';
 import { analyzePuzzle } from '../src/puzzleEngine';
 import { levelData } from './helpers/generatedLevel';
+import { test, toggleCat } from './helpers/cat';
 
 async function activateCat(page: Page, index: number, isMobile: boolean) {
-  const cell = page.locator(`[data-cell-index="${index}"]`);
-  if (isMobile) {
-    await cell.scrollIntoViewIfNeeded();
-    const bounds = (await cell.boundingBox())!;
-    const x = bounds.x + bounds.width / 2,
-      y = bounds.y + bounds.height / 2;
-    await page.touchscreen.tap(x, y);
-    await page.waitForTimeout(100);
-    await page.touchscreen.tap(x, y);
-  } else await cell.click({ button: 'right' });
-  await expect(cell.locator('.cat-face')).toHaveCount(1);
+  await toggleCat(page, index, isMobile);
   await page.waitForTimeout(450);
 }
 
@@ -166,15 +157,7 @@ test('saved generated games retain moves and Undo; restart is empty', async ({
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await expect(page.locator('.cat-face')).toHaveCount(1);
   const firstCell = page.locator(`[data-cell-index="${firstCat}"]`);
-  if (isMobile) {
-    await firstCell.scrollIntoViewIfNeeded();
-    const bounds = (await firstCell.boundingBox())!;
-    const x = bounds.x + bounds.width / 2,
-      y = bounds.y + bounds.height / 2;
-    await page.touchscreen.tap(x, y);
-    await page.waitForTimeout(100);
-    await page.touchscreen.tap(x, y);
-  } else await firstCell.click({ button: 'right' });
+  await toggleCat(page, firstCat, isMobile, { expectedCount: 0 });
   await expect(firstCell.locator('.cat-face')).toHaveCount(0);
   await page.waitForTimeout(450);
   await expect(page.locator('.cat-face')).toHaveCount(0);

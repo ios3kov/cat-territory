@@ -6,6 +6,7 @@ import {
   rememberGenerated,
 } from './infiniteLevels';
 import type { CatalogLevel } from './levelCatalog';
+import { findSavedPuzzle, pinPuzzle, readPinnedPuzzle } from './puzzleIdentity';
 
 export { CURATED_LEVEL_COUNT, levelSizeAt };
 
@@ -82,11 +83,28 @@ function read(key: string, request: LevelRequest) {
 }
 
 export function getLevel(index: number): CatalogLevel {
+  const pinned = readPinnedPuzzle(index);
+  if (pinned) return pinned;
   const request = requestFor(index);
   return read(resourceKey(request), request);
 }
 
+// Only the controller starts a puzzle. Reads and background preparation must
+// not replace the durable identity of the game currently on screen.
+export function activateLevel(index: number): CatalogLevel {
+  const pinned = readPinnedPuzzle(index);
+  if (pinned) return pinned;
+  const request = requestFor(index);
+  const level =
+    findSavedPuzzle(index, request.phaseOffset) ??
+    read(resourceKey(request), request);
+  pinPuzzle(index, level);
+  return level;
+}
+
 export function peekLevel(index: number): CatalogLevel | undefined {
+  const pinned = readPinnedPuzzle(index);
+  if (pinned) return pinned;
   const request = requestFor(index);
   return (
     resources.get(resourceKey(request))?.level ??
@@ -96,6 +114,7 @@ export function peekLevel(index: number): CatalogLevel | undefined {
 }
 
 export async function prepareLevel(index: number) {
+  if (readPinnedPuzzle(index)) return;
   const request = requestFor(index),
     key = resourceKey(request);
   if (resources.get(key)?.error) resources.delete(key);

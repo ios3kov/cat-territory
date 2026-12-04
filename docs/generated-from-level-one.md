@@ -16,7 +16,11 @@ The first 24 puzzles are no longer stored as region/solution arrays in the bundl
 
 ## Compatibility
 
-Level indices, unlocked progress, achievements, settings and the late Endless generator remain unchanged. Existing generated levels at index 24+ keep their `endless-v5-*` IDs and cache keys. Early generated levels use new `generated-v1-*` IDs so an in-progress board from an old curated puzzle cannot be applied to a different generated puzzle by accident.
+Level indices, unlocked progress, achievements and settings remain compatible. Existing generated levels at index 24+ retain their `endless-v5-*` IDs. Early generated levels use `generated-v1-*` IDs, separating them from older curated puzzles.
+
+The December audit fixes preserve offset-zero generation and base v5 cache keys. Nonzero adaptive variants use `adaptive-v2` keys after correcting difficulty direction. Legacy v5 variants remain readable for session recovery.
+
+The active-puzzle pin stores the complete puzzle before play. Background preparation and later adaptive changes cannot replace that active variant. Recovery preserves unmatched legacy session data before starting a replacement puzzle.
 
 The legacy `source: 'curated'` value is retained for levels 1–24 only as a presentation marker so the existing Chapter UI stays unchanged; it no longer means the puzzle is hardcoded.
 

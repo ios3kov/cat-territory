@@ -1,6 +1,7 @@
-import { test, expect, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { getLevel } from '../src/infiniteLevels';
 import { slideToNext } from './helpers/slide';
+import { test, toggleCat } from './helpers/cat';
 
 const slider = (page: Page) => page.locator('.slide-handle');
 const track = (page: Page) => page.getByTestId('next-level-slide');
@@ -53,17 +54,7 @@ async function start(
 }
 
 async function placeCat(page: Page, index: number, touch: boolean) {
-  const cell = page.locator(`[data-cell-index="${index}"]`);
-  if (touch) {
-    await cell.scrollIntoViewIfNeeded();
-    const bounds = (await cell.boundingBox())!;
-    const x = bounds.x + bounds.width / 2,
-      y = bounds.y + bounds.height / 2;
-    await page.touchscreen.tap(x, y);
-    await page.waitForTimeout(100);
-    await page.touchscreen.tap(x, y);
-  } else await cell.click({ button: 'right' });
-  await expect(cell.locator('.cat-face')).toHaveCount(1);
+  await toggleCat(page, index, touch);
   await page.waitForTimeout(420);
 }
 

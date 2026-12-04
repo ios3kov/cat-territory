@@ -1,0 +1,129 @@
+import { expect, type Page } from '@playwright/test';
+import { test, toggleCat } from './helpers/cat';
+import { levelData } from './helpers/generatedLevel';
+
+type TouchSample = {
+  trusted: boolean;
+  pointerType: string;
+  cell: string | null;
+  time: number;
+  stamp: number;
+};
+
+declare global {
+  interface Window {
+    touchSamples: TouchSample[];
+    touchTimerElapsed: number;
+  }
+}
+
+const data = levelData(0);
+
+test.beforeEach(async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'Native touchscreen contract requires touch support');
+  await page.addInitScript(
+    ({ level, cacheKey }) => {
+      localStorage.setItem('cat-territory-gesture-coach-v3', 'done');
+      localStorage.setItem('cat-territory-auto-x-v1', 'off');
+      localStorage.setItem(cacheKey, JSON.stringify(level));
+      window.touchSamples = [];
+      window.addEventListener(
+        'pointerup',
+        (event) => {
+          const target = event.target;
+          window.touchSamples.push({
+            trusted: event.isTrusted,
+            pointerType: event.pointerType,
+            cell:
+              target instanceof Element
+                ? (target
+                    .closest('[data-cell-index]')
+                    ?.getAttribute('data-cell-index') ?? null)
+                : null,
+            time: Date.now(),
+            // Playwright Clock virtualizes event.timeStamp too. This checks
+            // application timing, not the physical delivery interval.
+            stamp: event.timeStamp,
+          });
+        },
+        true,
+      );
+    },
+    { level: data.level, cacheKey: data.cacheKey },
+  );
+  await page.goto('/');
+  await expect(page.getByRole('grid')).toBeVisible();
+  await expect(page.getByRole('grid')).not.toHaveClass(/board-assembling/);
+});
+
+function expectNativePair(samples: TouchSample[], index: number, gap: number) {
+  expect(samples).toHaveLength(2);
+  for (const sample of samples) {
+    expect(sample.trusted).toBe(true);
+    expect(sample.pointerType).toBe('touch');
+    expect(sample.cell).toBe(String(index));
+  }
+  expect(samples[1].time - samples[0].time).toBe(gap);
+  expect(samples[1].stamp - samples[0].stamp).toBe(gap);
+}
+
+async function expectRunningClock(page: Page) {
+  await page.evaluate(() => {
+    window.touchTimerElapsed = 0;
+    const startedAt = Date.now();
+    setTimeout(() => {
+      window.touchTimerElapsed = Date.now() - startedAt;
+    }, 30);
+  });
+  await expect
+    .poll(() => page.evaluate(() => window.touchTimerElapsed))
+    .toBeGreaterThanOrEqual(30);
+}
+
+for (const gap of [69, 70, 240, 241]) {
+  test(`native touch keeps the inclusive double-tap boundary at ${gap}ms`, async ({
+    page,
+  }) => {
+    const index = data.solutionCells[0];
+    await toggleCat(page, index, true, {
+      gapMs: gap,
+      expectedCount: gap >= 70 && gap <= 240 ? 1 : 0,
+    });
+    expectNativePair(
+      await page.evaluate(() => window.touchSamples),
+      index,
+      gap,
+    );
+    await expectRunningClock(page);
+  });
+}
+
+test('native helper checks placement, removal and transient mistakes before resuming timers', async ({
+  page,
+}) => {
+  const index = data.solutionCells[0];
+  await toggleCat(page, index, true);
+  await expectRunningClock(page);
+  await toggleCat(page, index, true, { expectedCount: 0 });
+  await expectRunningClock(page);
+
+  // Match the preparatory mouse click in the three-mistakes scenario.
+  await page.locator(`[data-cell-index="${data.wrongCell}"]`).click();
+  await toggleCat(page, data.wrongCell, true);
+  await expectRunningClock(page);
+  await expect(
+    page.locator(`[data-cell-index="${data.wrongCell}"] .cat-face`),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole('img', { name: '1 of 3 mistakes' }),
+  ).toBeVisible();
+
+  const samples = await page.evaluate(() => window.touchSamples);
+  const touches = samples.filter((sample) => sample.pointerType === 'touch');
+  expect(touches).toHaveLength(6);
+  expectNativePair(touches.slice(0, 2), index, 100);
+  expectNativePair(touches.slice(2, 4), index, 100);
+  expectNativePair(touches.slice(4, 6), data.wrongCell, 100);
+  const mouse = samples.findLast((sample) => sample.pointerType === 'mouse')!;
+  expect(touches[4].time - mouse.time).toBeGreaterThanOrEqual(300);
+});

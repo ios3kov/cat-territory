@@ -1,6 +1,12 @@
 import { getCatOrder, rememberCatOrder } from './catOrder';
 import { HISTORY_LIMIT, type Level, type CellState } from './game';
 import { storageGet, storageRemove, storageSet } from './storage';
+import {
+  levelSessionKey,
+  preserveLevelSession,
+  puzzleIdentity,
+  sessionMatchesPuzzle,
+} from './puzzleIdentity';
 type LevelSession = {
   board: CellState[];
   catOrder?: unknown;
@@ -10,9 +16,15 @@ type LevelSession = {
   started: boolean;
   mistakes: number;
   usedHint: boolean;
+  undos: number;
   savedAtMs?: number;
+  puzzleIdentity?: string;
 };
-const sessionKey = (id: string) => `cat-territory-session-v3-${id}`;
+const sessionKey = levelSessionKey;
+const undoCount = (value: unknown) =>
+  typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+    ? value
+    : 0;
 const isCell = (v: unknown): v is CellState => v === 0 || v === 1 || v === 2;
 const isBoard = (v: unknown, size: number): v is CellState[] =>
   Array.isArray(v) && v.length === size * size && v.every(isCell);
@@ -27,6 +39,8 @@ function parseSession(raw: string | null, size: number): LevelSession | null {
     if (
       !p ||
       typeof p !== 'object' ||
+      (p.puzzleIdentity !== undefined &&
+        typeof p.puzzleIdentity !== 'string') ||
       (p.savedAtMs !== undefined &&
         (!Number.isFinite(p.savedAtMs) || p.savedAtMs < 0)) ||
       !isBoard(p.board, size) ||
@@ -62,7 +76,9 @@ function parseSession(raw: string | null, size: number): LevelSession | null {
       started,
       mistakes: p.mistakes ?? 0,
       usedHint: p.usedHint ?? false,
+      undos: undoCount(p.undos),
       savedAtMs: savedAt,
+      puzzleIdentity: p.puzzleIdentity,
     };
   } catch {
     return null;
@@ -72,19 +88,26 @@ export function loadLevelSession(id: string, size: number, level?: Level) {
   const key = sessionKey(id),
     raw = storageGet(key),
     parsed = parseSession(raw, size);
-  const validBoard = (board: CellState[]) =>
-    !level ||
-    (level.starterCats.every((i) => board[i] === 2) &&
-      board.every(
-        (value, i) =>
-          value !== 2 || level.solution[Math.floor(i / size)] === i % size,
-      ));
   const session =
-    parsed && validBoard(parsed.board) && parsed.history.every(validBoard)
-      ? parsed
-      : null;
-  if (raw && !session) storageRemove(key);
+    parsed && (!level || sessionMatchesPuzzle(parsed, level)) ? parsed : null;
+  if (raw && parsed && level && (!session || !parsed.puzzleIdentity))
+    preserveLevelSession(id, raw);
+  // A different puzzle does not make a structurally valid save corrupt.
+  // Retain it until a successful backup makes a replacement safe.
+  if (raw && !parsed) storageRemove(key);
   return session;
+}
+export function hasLevelSession(id: string) {
+  return storageGet(sessionKey(id)) !== null;
+}
+function canReplaceSession(id: string, raw: string, level?: Level) {
+  const previous = level ? parseSession(raw, level.size) : null;
+  return (
+    (previous?.puzzleIdentity &&
+      level &&
+      sessionMatchesPuzzle(previous, level)) ||
+    preserveLevelSession(id, raw)
+  );
 }
 export function saveLevelSession(
   id: string,
@@ -94,8 +117,12 @@ export function saveLevelSession(
   started: boolean,
   mistakes: number,
   usedHint = false,
+  level?: Level,
+  undos = 0,
 ) {
-  storageSet(
+  const existing = storageGet(sessionKey(id));
+  if (existing && !canReplaceSession(id, existing, level)) return false;
+  return storageSet(
     sessionKey(id),
     JSON.stringify({
       board,
@@ -106,10 +133,15 @@ export function saveLevelSession(
       started,
       mistakes: Math.min(Math.max(Math.floor(mistakes), 0), 2),
       usedHint,
+      undos: undoCount(undos),
       savedAtMs: Date.now(),
+      ...(level ? { puzzleIdentity: puzzleIdentity(level) } : {}),
     }),
   );
 }
-export function clearLevelSession(id: string) {
+export function clearLevelSession(id: string, level?: Level) {
+  const existing = storageGet(sessionKey(id));
+  if (existing && !canReplaceSession(id, existing, level)) return false;
   storageRemove(sessionKey(id));
+  return true;
 }

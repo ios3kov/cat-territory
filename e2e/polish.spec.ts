@@ -279,9 +279,10 @@ test('cold generation is deterministic and upgrades the persisted cache', async 
     page.evaluate(() => localStorage.getItem('cat-territory-generated-v5-24'));
   const first = await saved();
   expect(first).not.toBeNull();
-  await page.evaluate(() =>
-    localStorage.removeItem('cat-territory-generated-v5-24'),
-  );
+  await page.evaluate(() => {
+    localStorage.removeItem('cat-territory-generated-v5-24');
+    localStorage.removeItem('cat-territory-active-puzzle-v1');
+  });
   await page.reload();
   await expect(page.getByRole('grid')).toBeVisible();
   expect(await saved()).toBe(first);

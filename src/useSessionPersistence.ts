@@ -1,15 +1,18 @@
 import { useCallback, useEffect, useRef } from 'react';
-import type { CellState } from './game';
+import type { CellState, Level } from './game';
 import { saveLevelSession } from './session';
 import { BEFORE_UPDATE_EVENT } from './serviceWorkerUpdates';
+import { BEFORE_GAME_RELEASE_EVENT, hasGameOwnership } from './gameOwnership';
 type Snapshot = {
   levelId: string;
+  level: Level;
   board: CellState[];
-  seconds: number;
+  readSeconds: () => number;
   history: CellState[][];
   started: boolean;
   mistakes: number;
   usedHint?: boolean;
+  undos: number;
   persist: boolean;
 };
 const SAVE_DELAY_MS = 280;
@@ -17,18 +20,24 @@ export function useSessionPersistence(snapshot: Snapshot) {
   const latest = useRef(snapshot),
     timer = useRef<number | null>(null);
   latest.current = snapshot;
-  const flush = useCallback(() => {
+  const flush = useCallback((event?: Event) => {
     const c = latest.current;
-    if (c.persist)
-      saveLevelSession(
+    if (c.persist && hasGameOwnership()) {
+      const saved = saveLevelSession(
         c.levelId,
         c.board,
-        c.seconds,
+        c.readSeconds(),
         c.history,
         c.started,
         c.mistakes,
         c.usedHint ?? false,
+        c.level,
+        c.undos,
       );
+      if (!saved) event?.preventDefault();
+      return saved;
+    }
+    return true;
   }, []);
   useEffect(() => {
     if (timer.current !== null) clearTimeout(timer.current);
@@ -52,6 +61,7 @@ export function useSessionPersistence(snapshot: Snapshot) {
     snapshot.persist,
     snapshot.started,
     snapshot.usedHint,
+    snapshot.undos,
   ]);
   useEffect(() => {
     if (snapshot.persist) return;
@@ -66,10 +76,12 @@ export function useSessionPersistence(snapshot: Snapshot) {
     };
     window.addEventListener('pagehide', flush);
     window.addEventListener(BEFORE_UPDATE_EVENT, flush);
+    window.addEventListener(BEFORE_GAME_RELEASE_EVENT, flush);
     document.addEventListener('visibilitychange', visibility);
     return () => {
       window.removeEventListener('pagehide', flush);
       window.removeEventListener(BEFORE_UPDATE_EVENT, flush);
+      window.removeEventListener(BEFORE_GAME_RELEASE_EVENT, flush);
       document.removeEventListener('visibilitychange', visibility);
       flush();
     };

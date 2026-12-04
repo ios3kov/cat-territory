@@ -1,4 +1,3 @@
-import { recordAdaptiveResult } from './adaptiveDifficulty';
 import { useRestartConfirmation } from './useRestartConfirmation';
 import { usePuzzleHints } from './usePuzzleHints';
 import { useGameClock } from './useGameClock';
@@ -7,13 +6,13 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   getAchievementSnapshot,
   getBestTimeForSize,
-  recordLevelCompletion,
   syncAchievementProgress,
   type Achievement,
 } from './achievements';
 import { playSound } from './audio';
 import {
   boardsEqual,
+  activateLevel,
   createInitialBoard,
   findConflicts,
   getLevel,
@@ -22,10 +21,16 @@ import {
   type CellState,
 } from './game';
 import { haptic } from './haptics';
-import { completeLevel, readUnlockedLevel } from './progress';
+import { readUnlockedLevel } from './progress';
+import { recordGameCompletion } from './gameCompletion';
+import { hasGameOwnership } from './gameOwnership';
 import { getSolveResult, type SolveResult } from './score';
 import { clearTimer, runWhenIdle, scheduleTimer } from './scheduler';
-import { clearLevelSession, loadLevelSession } from './session';
+import {
+  clearLevelSession,
+  hasLevelSession,
+  loadLevelSession,
+} from './session';
 import { useBoardGestures } from './useBoardGestures';
 import { useCellFeedback } from './useCellFeedback';
 import { useSessionPersistence } from './useSessionPersistence';
@@ -35,17 +40,20 @@ type InitialGameState = {
   unlockedLevelIndex: number;
   level: ReturnType<typeof getLevel>;
   session: ReturnType<typeof loadLevelSession>;
+  unmatchedSave: boolean;
 };
 export type CompletionSummary = SolveResult & { personalBest: boolean };
 function createInitialGameState(): InitialGameState {
   const unlockedLevelIndex = readUnlockedLevel(),
-    level = getLevel(unlockedLevelIndex);
+    level = activateLevel(unlockedLevelIndex),
+    session = loadLevelSession(level.id, level.size, level);
   syncAchievementProgress(unlockedLevelIndex);
   return {
     levelIndex: unlockedLevelIndex,
     unlockedLevelIndex,
     level,
-    session: loadLevelSession(level.id, level.size, level),
+    session,
+    unmatchedSave: !session && hasLevelSession(level.id),
   };
 }
 export function useGameController(autoMarksEnabled: boolean) {
@@ -65,6 +73,7 @@ export function useGameController(autoMarksEnabled: boolean) {
     ),
     [mistakes, setMistakes] = useState(initial.session?.mistakes ?? 0),
     [mistakeNotice, setMistakeNotice] = useState<string | null>(null),
+    [recoveryNotice, setRecoveryNotice] = useState(initial.unmatchedSave),
     [mistakeCell, setMistakeCell] = useState<number | null>(null),
     [correctCell, setCorrectCell] = useState<number | null>(null),
     [completionSummary, setCompletionSummary] =
@@ -95,8 +104,10 @@ export function useGameController(autoMarksEnabled: boolean) {
   } = usePuzzleHints(initial.session?.usedHint);
   const {
     seconds,
+    readSeconds,
     started: timerStarted,
     start: startTimer,
+    stop: stopTimer,
     restore: restoreClock,
   } = useGameClock(initial.session, won || restartingFromMistakes);
   const mistakesRef = useRef(mistakes),
@@ -107,7 +118,8 @@ export function useGameController(autoMarksEnabled: boolean) {
     mistakeNoticeTimer = useRef<number | null>(null),
     achievementToastTimer = useRef<number | null>(null),
     completionTimer = useRef<number | null>(null),
-    undoCountRef = useRef(0),
+    undoCountRef = useRef(initial.session?.undos ?? 0),
+    completedLevelRef = useRef<string | null>(null),
     trackedLevelStartRef = useRef<string | null>(null),
     trackedFirstMoveRef = useRef<string | null>(null);
   const level = useMemo(() => getLevel(levelIndex), [levelIndex]),
@@ -120,16 +132,17 @@ export function useGameController(autoMarksEnabled: boolean) {
       mistakes < 3 &&
       !restartingFromMistakes &&
       !won &&
-      !solved &&
       (timerStarted || !boardsEqual(board, pristineBoard));
   useSessionPersistence({
     levelId: level.id,
+    level,
     board,
-    seconds,
+    readSeconds,
     history,
     started: timerStarted,
     mistakes,
     usedHint,
+    undos: undoCountRef.current,
     persist: shouldPersist,
   });
   const track = (name: Parameters<typeof trackGameplayEvent>[0]) =>
@@ -183,6 +196,7 @@ export function useGameController(autoMarksEnabled: boolean) {
     disabled: won || restartingFromMistakes || mistakeCell !== null,
     fixedCells,
     onBoardInteraction: () => {
+      setRecoveryNotice(false);
       dismissHint();
       setIdleHelpVisible(false);
       clearTimer(idleHelpTimer);
@@ -238,12 +252,14 @@ export function useGameController(autoMarksEnabled: boolean) {
       correctFeedbackTimer,
       completionTimer,
     ].forEach(clearTimer);
-    clearLevelSession(level.id);
+    clearLevelSession(level.id, level);
     setBoard(createInitialBoard(level));
     setHistory([]);
     setWon(false);
+    completedLevelRef.current = null;
     setCompletionReady(false);
     setCompletionSummary(null);
+    setRecoveryNotice(false);
     cancelRestart();
     restoreClock();
     mistakesRef.current = 0;
@@ -288,36 +304,38 @@ export function useGameController(autoMarksEnabled: boolean) {
     return () => clearTimer(idleHelpTimer);
   }, [board, hintInfo, levelIndex, timerStarted, won, restartingFromMistakes]);
   useEffect(() => {
-    if (!solved || won) return;
+    if (
+      !solved ||
+      won ||
+      !hasGameOwnership() ||
+      completedLevelRef.current === level.id
+    )
+      return;
+    completedLevelRef.current = level.id;
+    const finalSeconds = stopTimer();
     setWon(true);
     setCompletionReady(false);
-    trackGameplayEvent('level_complete', level.id, levelIndex, seconds);
+    trackGameplayEvent('level_complete', level.id, levelIndex, finalSeconds);
     haptic('win');
-    clearLevelSession(level.id);
+    clearLevelSession(level.id, level);
     const previousBest = getBestTimeForSize(level.size),
       summary: CompletionSummary = {
-        ...getSolveResult(level.size, seconds, mistakes, getUsedHint()),
-        personalBest: previousBest === null || seconds < previousBest,
+        ...getSolveResult(level.size, finalSeconds, mistakes, getUsedHint()),
+        personalBest: previousBest === null || finalSeconds < previousBest,
       };
     setCompletionSummary(summary);
-    const progress = completeLevel(levelIndex);
-    if (progress.unlockedIndex !== unlockedLevelIndex)
-      setUnlockedLevelIndex(progress.unlockedIndex);
-    const usedHintAtFinish = getUsedHint();
-    const unlocked = recordLevelCompletion({
+    const progress = recordGameCompletion({
       levelIndex,
       size: level.size,
-      seconds,
+      seconds: finalSeconds,
       mistakes,
-      usedHint: usedHintAtFinish,
-    });
-    recordAdaptiveResult({
-      size: level.size,
-      seconds,
-      mistakes,
-      usedHint: usedHintAtFinish,
+      usedHint: getUsedHint(),
       undos: undoCountRef.current,
     });
+    if (!progress) return;
+    if (progress.unlockedIndex !== unlockedLevelIndex)
+      setUnlockedLevelIndex(progress.unlockedIndex);
+    const unlocked = progress.achievements;
     setAchievementCount(
       getAchievementSnapshot().filter((i) => i.unlocked).length,
     );
@@ -332,12 +350,11 @@ export function useGameController(autoMarksEnabled: boolean) {
       reduced ? 0 : 700,
     );
   }, [
-    level.id,
-    level.size,
+    level,
     getUsedHint,
     levelIndex,
     mistakes,
-    seconds,
+    stopTimer,
     solved,
     unlockedLevelIndex,
     won,
@@ -390,7 +407,10 @@ export function useGameController(autoMarksEnabled: boolean) {
       setHistory((h) => h.slice(0, -1));
       playSound('rollback');
       haptic('undo');
-      undoCountRef.current++;
+      undoCountRef.current = Math.min(
+        Number.MAX_SAFE_INTEGER,
+        undoCountRef.current + 1,
+      );
       track('undo');
     },
     restart = () => {
@@ -445,7 +465,7 @@ export function useGameController(autoMarksEnabled: boolean) {
       gestures.resetInteraction();
       cellFeedback.clear();
       playSound('next');
-      const l = getLevel(next),
+      const l = activateLevel(next),
         saved = loadLevelSession(l.id, l.size, l),
         restoredSeconds = saved?.seconds ?? 0,
         restoredStarted = saved?.started ?? false,
@@ -455,8 +475,10 @@ export function useGameController(autoMarksEnabled: boolean) {
       setBoard(saved?.board ?? createInitialBoard(l));
       setHistory(saved?.history ?? []);
       setWon(false);
+      completedLevelRef.current = null;
       setCompletionReady(false);
       setCompletionSummary(null);
+      setRecoveryNotice(!saved && hasLevelSession(l.id));
       cancelRestart();
       setMistakeNotice(null);
       setMistakeCell(null);
@@ -466,7 +488,7 @@ export function useGameController(autoMarksEnabled: boolean) {
       mistakesRef.current = restoredMistakes;
       setMistakes(restoredMistakes);
       resetHints(restoredHint);
-      undoCountRef.current = 0;
+      undoCountRef.current = saved?.undos ?? 0;
       trackedFirstMoveRef.current = null;
     } finally {
       nextLevelBusy.current = false;
@@ -482,6 +504,8 @@ export function useGameController(autoMarksEnabled: boolean) {
     mistakes,
     usedHint,
     mistakeNotice,
+    recoveryNotice,
+    dismissRecoveryNotice: () => setRecoveryNotice(false),
     mistakeCell,
     correctCell,
     completionSummary,

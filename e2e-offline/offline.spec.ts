@@ -1,169 +1,7 @@
-import {
-  test as base,
-  expect,
-  type Page,
-  type BrowserContext,
-} from '@playwright/test';
-import { createServer } from 'node:http';
-import { cp, readFile, readdir, writeFile, rename } from 'node:fs/promises';
-import { resolve, extname, join } from 'node:path';
-import { buildOfflineWorker } from '../scripts/build-offline-worker.mjs';
-
-type Site = {
-  url: string;
-  disconnect: () => void;
-  release: (name: string, failAsset?: boolean) => Promise<void>;
-};
-
-const test = base.extend<{ site: Site }>({
-  site: async ({}, use, testInfo) => {
-    const root = testInfo.outputPath('releases');
-    let active = join(root, 'initial'),
-      blocked: string | null = null;
-    async function release(name: string, failAsset = false) {
-      const dir = join(root, name);
-      await cp(resolve('dist'), dir, { recursive: true });
-      if (name !== 'initial') {
-        const files = (await readdir(join(dir, 'assets'))).filter(
-          (x) => x.endsWith('.js') || x.endsWith('.css'),
-        );
-        const names = files.map((file) => [
-          file,
-          file.replace(/\.(js|css)$/, `-${name}.$1`),
-        ]);
-        for (const path of [
-          'index.html',
-          ...files.map((file) => 'assets/' + file),
-        ]) {
-          let content = await readFile(join(dir, path), 'utf8');
-          for (const [before, after] of names)
-            content = content.replaceAll(before, after);
-          await writeFile(join(dir, path), content);
-        }
-        for (const [before, after] of names)
-          await rename(join(dir, 'assets', before), join(dir, 'assets', after));
-      }
-      const html = await readFile(join(dir, 'index.html'), 'utf8');
-      await writeFile(
-        join(dir, 'index.html'),
-        html.replace(
-          '</head>',
-          `<meta name="test-release" content="${name}"></head>`,
-        ),
-      );
-      if (name === 'initial') {
-        blocked = null;
-        active = dir;
-        return;
-      }
-      const manifest = await buildOfflineWorker(dir);
-      blocked = failAsset
-        ? '/' + manifest.paths.find((p: string) => p.endsWith('.js'))
-        : null;
-      active = dir;
-    }
-    await release('initial');
-    let disconnected = false;
-    const server = createServer(async (req, res) => {
-      if (disconnected) {
-        req.socket.destroy();
-        return;
-      }
-      try {
-        const pathname = new URL(req.url!, 'http://localhost').pathname;
-        if (pathname === '/index.html') {
-          res.writeHead(307, { Location: '/' });
-          res.end();
-          return;
-        }
-        if (pathname === blocked) {
-          res.writeHead(503);
-          res.end();
-          return;
-        }
-        const file = resolve(
-          active,
-          '.' + (pathname === '/' ? '/index.html' : pathname),
-        );
-        if (!file.startsWith(active + '/')) throw Error('Invalid path');
-        const bytes = await readFile(file);
-        res.setHeader(
-          'Content-Type',
-          extname(file) === '.js'
-            ? 'text/javascript'
-            : extname(file) === '.css'
-              ? 'text/css'
-              : extname(file) === '.html'
-                ? 'text/html'
-                : 'application/octet-stream',
-        );
-        res.setHeader('Cache-Control', 'no-store');
-        res.end(bytes);
-      } catch {
-        res.writeHead(404);
-        res.end();
-      }
-    });
-    await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
-    const address = server.address() as { port: number };
-    try {
-      await use({
-        url: `http://127.0.0.1:${address.port}`,
-        release,
-        disconnect() {
-          disconnected = true;
-          server.closeAllConnections();
-        },
-      });
-    } finally {
-      await new Promise<void>((r) => {
-        server.close(() => r());
-        server.closeAllConnections();
-      });
-    }
-  },
-});
-
-test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() =>
-    localStorage.setItem('cat-territory-gesture-coach-v3', 'done'),
-  );
-});
-
-async function ready(page: Page) {
-  await page.evaluate(async () => {
-    await navigator.serviceWorker.ready;
-    if (!navigator.serviceWorker.controller)
-      await new Promise<void>((r) =>
-        navigator.serviceWorker.addEventListener(
-          'controllerchange',
-          () => r(),
-          {
-            once: true,
-          },
-        ),
-      );
-  });
-}
-
-async function releaseName(page: Page) {
-  return page.locator('meta[name="test-release"]').getAttribute('content');
-}
-
-async function goOffline(
-  context: BrowserContext,
-  site: Site,
-  browserName: string,
-) {
-  if (browserName === 'webkit') {
-    site.disconnect();
-    await expect(
-      fetch(site.url, { signal: AbortSignal.timeout(5000) }),
-    ).rejects.toThrow();
-  } else {
-    await context.setOffline(true);
-  }
-}
+import { type Page } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { test, expect, ready, releaseName, goOffline } from './helpers/site';
 
 const savedHint = (page: Page) =>
   page.evaluate(() => {
@@ -286,7 +124,8 @@ test('new release activates automatically and restores in-progress gameplay', as
   await ready(page);
   const other = await context.newPage();
   await other.goto(site.url);
-  await expect(other.getByRole('grid')).toBeVisible({ timeout: 60000 });
+  await expect(other.getByRole('button', { name: 'Play here' })).toBeVisible();
+  await expect(other.getByRole('grid')).toHaveCount(0);
   await ready(other);
 
   const changedCell = page.getByRole('gridcell').nth(0);
@@ -297,27 +136,36 @@ test('new release activates automatically and restores in-progress gameplay', as
     await caches.open('unrelated-cache');
   });
 
-  await site.release('next');
+  const nextRelease = await site.release('next');
   await page.evaluate(async () => {
     await (await navigator.serviceWorker.getRegistration())!.update();
   });
 
-  await expect.poll(() => releaseName(page), { timeout: 15_000 }).toBe('next');
+  await expect
+    .poll(() => releaseName(page), { timeout: 15_000 })
+    .toBe(nextRelease);
+  await expect
+    .poll(() => releaseName(other), { timeout: 15_000 })
+    .toBe(nextRelease);
+  const playHere = page.getByRole('button', { name: 'Play here' });
+  if (await playHere.isVisible()) await playHere.click();
   await expect(page.getByRole('grid')).toBeVisible({ timeout: 60000 });
   await expect(
     page.getByRole('gridcell').nth(0).locator('.mark-x'),
   ).toHaveCount(1);
-  await expect.poll(() => releaseName(other), { timeout: 15_000 }).toBe('next');
-  await expect(other.getByRole('grid')).toBeVisible({ timeout: 60000 });
+  await expect(other.getByRole('grid')).toHaveCount(0);
 
   expect(
     await page.evaluate(() => localStorage.getItem('audit-progress')),
   ).toBe('retained');
-  const keys = await page.evaluate(() => caches.keys());
-  expect(
-    keys.filter((k) => k.startsWith('cat-territory-release-')),
-  ).toHaveLength(1);
-  expect(keys).toContain('unrelated-cache');
+  await expect
+    .poll(async () =>
+      (await page.evaluate(() => caches.keys())).filter((key) =>
+        key.startsWith('cat-territory-release-'),
+      ),
+    )
+    .toEqual(['cat-territory-release-' + nextRelease]);
+  expect(await page.evaluate(() => caches.keys())).toContain('unrelated-cache');
 
   await other.close();
   await goOffline(context, site, browserName);
@@ -343,7 +191,7 @@ test('installed update waits for an active pointer before reloading', async ({
       new PointerEvent('pointerdown', { pointerId: 77, bubbles: true }),
     );
   });
-  await site.release('next');
+  const nextRelease = await site.release('next');
   await page.evaluate(async () => {
     await (await navigator.serviceWorker.getRegistration())!.update();
   });
@@ -355,14 +203,16 @@ test('installed update waits for an active pointer before reloading', async ({
     )
     .toBe(true);
   await page.waitForTimeout(1500);
-  expect(await releaseName(page)).toBe('initial');
+  expect(await releaseName(page)).toBe(site.initialRelease);
 
   await page.evaluate(() => {
     window.dispatchEvent(
       new PointerEvent('pointerup', { pointerId: 77, bubbles: true }),
     );
   });
-  await expect.poll(() => releaseName(page), { timeout: 15_000 }).toBe('next');
+  await expect
+    .poll(() => releaseName(page), { timeout: 15_000 })
+    .toBe(nextRelease);
   await expect(page.getByRole('grid')).toBeVisible({ timeout: 60000 });
 });
 
@@ -399,7 +249,7 @@ test('incomplete update preserves the working offline release', async ({
   await goOffline(context, site, browserName);
   await page.reload();
   await expect(page.getByRole('grid')).toBeVisible();
-  expect(await releaseName(page)).toBe('initial');
+  expect(await releaseName(page)).toBe(site.initialRelease);
   await page.getByRole('button', { name: 'How to play' }).click();
   await expect(page.locator('.rules-modal')).toBeVisible();
 });

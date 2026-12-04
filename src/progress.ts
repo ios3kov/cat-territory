@@ -30,6 +30,7 @@ export function isLevelCompleted(levelIndex: number) {
 export function completeLevel(levelIndex: number) {
   const current = readUnlockedLevel();
   const unlockedIndex = Math.max(current, levelIndex + 1);
-  storageSet(CURRENT_LEVEL_KEY, String(unlockedIndex));
-  return { unlockedIndex };
+  const firstCompletion = unlockedIndex > current;
+  if (firstCompletion) storageSet(CURRENT_LEVEL_KEY, String(unlockedIndex));
+  return { unlockedIndex, firstCompletion };
 }

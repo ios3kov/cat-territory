@@ -4,7 +4,7 @@ import base from './playwright.config';
 export default defineConfig({
   ...base,
   testMatch:
-    /(?:audio-recovery|cat-motion|ux|starter-free|auto-x-backfill|slide-next-level|slide-followthrough|achievement-feedback)\.spec\.ts/,
+    /(?:audit-fixes|puzzle-identity|cache-metadata|session-metrics|audio-recovery|cat-motion|ux|starter-free|auto-x-backfill|haptics|touch-timing|slide-next-level|slide-followthrough|achievement-feedback)\.spec\.ts/,
   projects: [
     {
       name: 'webkit-portrait',
