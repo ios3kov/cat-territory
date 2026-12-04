@@ -21,7 +21,7 @@ Use the existing Playwright suites and targeted regression cases.
 | F08: headers excluded from release | Fixed | All three hosting controls affect release; 4 Chromium and 4 WebKit cases; offline navigation policy |
 | F09: invalid cache metadata | Fixed | 17 Chromium and 4 WebKit cases; cold corruption, pin recovery, retained moves; lint/typecheck |
 | F10: offline icon URL mismatch | Fixed | Exact icon URLs in precache; offline decoding in Chromium/WebKit; unlisted query rejected |
-| F11: vulnerable development tools | Pending | Full npm audit and gates |
+| F11: vulnerable development tools | Fixed | Full npm audit 15 affected packages → 0; production audit 0; build/lint/typecheck/security and visual smoke |
 | F12: release hardening | Pending | Immutable actions, tested artifact, branch rules |
 | F13: WebKit instability | Pending | Instrument and verify touch setup |
 | F14: cold 10×10 generation | Pending | Cold readiness budget and puzzle quality |
@@ -109,3 +109,13 @@ A stable clock reader calculates elapsed time at every save. Victory stops the c
 - An unlisted icon query fails offline, confirming that the worker does not globally ignore query strings.
 - Ten combined F08/F10 checks passed across Chromium and WebKit with retries 0. Build, security and scoped formatting passed.
 - Log: `../fix-work/logs/f10-tests.log`.
+
+## F11 notes
+
+- Updated ESLint to10.16.0, typescript-eslint to8.74.0 and Vite to6.4.6. Compatible transitive updates remove all currently reported advisories.
+- No forced major overrides or `npm audit fix --force` were used. Runtime React dependencies remain unchanged.
+- The initially considered Vite6.4.4 itself has GHSA-8g5g-mxqh-grgj. The final locked6.4.6 passes the full audit.
+- Before:15 affected development packages (1critical,4high,10moderate). After:0 across the full tree; production audit also0. These counts describe affected packages, not distinct exploits.
+- CI now runs both `audit:prod` and the full `audit:all` at moderate severity.
+- Format, lint, typecheck, build, security check and a25-cell visual smoke passed. Final browser suites run after the remaining fixes.
+- Evidence: `../fix-work/dependency-audit-before.json`, `dependency-audit-after-f11.json`, `dependency-paths-after-f11.json` and `logs/f11-*.log`.

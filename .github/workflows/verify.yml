@@ -113,7 +113,7 @@ jobs:
       - run: npm run profile:check
 
   audit:
-    name: Production dependency audit
+    name: Dependency audit
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -125,6 +125,7 @@ jobs:
       - run: npm install --global npm@11.19.1
       - run: npm ci
       - run: npm run audit:prod
+      - run: npm run audit:all
 
   gate:
     name: production gate
