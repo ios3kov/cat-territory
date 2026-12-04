@@ -15,7 +15,7 @@ Use the existing Playwright suites and targeted regression cases.
 | F02: stale tab overwrite | Fixed | Browser-owned single writer; handoff flush; 9 Chromium and10 WebKit cases; visual smoke |
 | F03: active puzzle variant changes | Fixed | Full puzzle pin; owner-only completion; 20 combined Chromium and 18 WebKit cases; lint/typecheck; visual smoke |
 | F04: reversed adaptation | Fixed | 10 phases; 31 actual variants across 5–10 cells per side; exact base JSON; 10 Chromium identity cases |
-| F05: Undo count lost | Pending | Resume then complete |
+| F05: Undo count lost | Fixed | 5 Chromium and 10 WebKit cases; resume, handoff, legacy, Restart, invalid metadata; visual smoke |
 | F06: hidden time lost | Pending | Hidden lifecycle then flush |
 | F07: update interrupts another tab | Pending | Two clients and active input |
 | F08: headers excluded from release | Pending | Headers-only release |
@@ -53,3 +53,7 @@ Audit reproductions and baseline logs remain in the sibling `audit-work` directo
 - The legacy fixture now contains the actual `50eb4c5` v5 puzzle, independent of future generator changes. The identity suite passed after that correction.
 - `npm run lint` and `npm run typecheck` passed. Product edits are limited to `src/infiniteLevels.ts`.
 - Logs: `../fix-work/logs/f04-focused.log`, `f04-identity.log`, `f04-lint.log`, `f04-typecheck.log`.
+
+## F05 notes
+
+Undo count persists independently of board history. Legacy and invalid counters normalize to zero without discarding valid moves. Restart resets the counter; restored sessions and handoff retain it. Three Undo actions survive reload and contribute to the completion result. Lint/typecheck and visual smoke passed.

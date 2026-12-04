@@ -16,10 +16,15 @@ type LevelSession = {
   started: boolean;
   mistakes: number;
   usedHint: boolean;
+  undos: number;
   savedAtMs?: number;
   puzzleIdentity?: string;
 };
 const sessionKey = levelSessionKey;
+const undoCount = (value: unknown) =>
+  typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+    ? value
+    : 0;
 const isCell = (v: unknown): v is CellState => v === 0 || v === 1 || v === 2;
 const isBoard = (v: unknown, size: number): v is CellState[] =>
   Array.isArray(v) && v.length === size * size && v.every(isCell);
@@ -71,6 +76,7 @@ function parseSession(raw: string | null, size: number): LevelSession | null {
       started,
       mistakes: p.mistakes ?? 0,
       usedHint: p.usedHint ?? false,
+      undos: undoCount(p.undos),
       savedAtMs: savedAt,
       puzzleIdentity: p.puzzleIdentity,
     };
@@ -112,6 +118,7 @@ export function saveLevelSession(
   mistakes: number,
   usedHint = false,
   level?: Level,
+  undos = 0,
 ) {
   const existing = storageGet(sessionKey(id));
   if (existing && !canReplaceSession(id, existing, level)) return false;
@@ -126,6 +133,7 @@ export function saveLevelSession(
       started,
       mistakes: Math.min(Math.max(Math.floor(mistakes), 0), 2),
       usedHint,
+      undos: undoCount(undos),
       savedAtMs: Date.now(),
       ...(level ? { puzzleIdentity: puzzleIdentity(level) } : {}),
     }),

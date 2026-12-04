@@ -116,7 +116,7 @@ export function useGameController(autoMarksEnabled: boolean) {
     mistakeNoticeTimer = useRef<number | null>(null),
     achievementToastTimer = useRef<number | null>(null),
     completionTimer = useRef<number | null>(null),
-    undoCountRef = useRef(0),
+    undoCountRef = useRef(initial.session?.undos ?? 0),
     completedLevelRef = useRef<string | null>(null),
     trackedLevelStartRef = useRef<string | null>(null),
     trackedFirstMoveRef = useRef<string | null>(null);
@@ -140,6 +140,7 @@ export function useGameController(autoMarksEnabled: boolean) {
     started: timerStarted,
     mistakes,
     usedHint,
+    undos: undoCountRef.current,
     persist: shouldPersist,
   });
   const track = (name: Parameters<typeof trackGameplayEvent>[0]) =>
@@ -403,7 +404,10 @@ export function useGameController(autoMarksEnabled: boolean) {
       setHistory((h) => h.slice(0, -1));
       playSound('rollback');
       haptic('undo');
-      undoCountRef.current++;
+      undoCountRef.current = Math.min(
+        Number.MAX_SAFE_INTEGER,
+        undoCountRef.current + 1,
+      );
       track('undo');
     },
     restart = () => {
@@ -481,7 +485,7 @@ export function useGameController(autoMarksEnabled: boolean) {
       mistakesRef.current = restoredMistakes;
       setMistakes(restoredMistakes);
       resetHints(restoredHint);
-      undoCountRef.current = 0;
+      undoCountRef.current = saved?.undos ?? 0;
       trackedFirstMoveRef.current = null;
     } finally {
       nextLevelBusy.current = false;

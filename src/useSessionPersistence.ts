@@ -12,6 +12,7 @@ type Snapshot = {
   started: boolean;
   mistakes: number;
   usedHint?: boolean;
+  undos: number;
   persist: boolean;
 };
 const SAVE_DELAY_MS = 280;
@@ -31,6 +32,7 @@ export function useSessionPersistence(snapshot: Snapshot) {
         c.mistakes,
         c.usedHint ?? false,
         c.level,
+        c.undos,
       );
   }, []);
   useEffect(() => {
@@ -55,6 +57,7 @@ export function useSessionPersistence(snapshot: Snapshot) {
     snapshot.persist,
     snapshot.started,
     snapshot.usedHint,
+    snapshot.undos,
   ]);
   useEffect(() => {
     if (snapshot.persist) return;
