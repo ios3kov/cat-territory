@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import type { CellState } from './game';
 import { saveLevelSession } from './session';
 import { BEFORE_UPDATE_EVENT } from './serviceWorkerUpdates';
+import { BEFORE_GAME_RELEASE_EVENT, hasGameOwnership } from './gameOwnership';
 type Snapshot = {
   levelId: string;
   board: CellState[];
@@ -19,7 +20,7 @@ export function useSessionPersistence(snapshot: Snapshot) {
   latest.current = snapshot;
   const flush = useCallback(() => {
     const c = latest.current;
-    if (c.persist)
+    if (c.persist && hasGameOwnership())
       saveLevelSession(
         c.levelId,
         c.board,
@@ -66,10 +67,12 @@ export function useSessionPersistence(snapshot: Snapshot) {
     };
     window.addEventListener('pagehide', flush);
     window.addEventListener(BEFORE_UPDATE_EVENT, flush);
+    window.addEventListener(BEFORE_GAME_RELEASE_EVENT, flush);
     document.addEventListener('visibilitychange', visibility);
     return () => {
       window.removeEventListener('pagehide', flush);
       window.removeEventListener(BEFORE_UPDATE_EVENT, flush);
+      window.removeEventListener(BEFORE_GAME_RELEASE_EVENT, flush);
       document.removeEventListener('visibilitychange', visibility);
       flush();
     };

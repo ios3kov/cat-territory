@@ -2,6 +2,7 @@ import { LoadingTerritory, TerritoryBoundary } from './LoadingTerritory';
 import { StrictMode, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App';
+import { GameOwnership } from './GameOwnership';
 import { installAudioUnlock } from './audio';
 import { removeRetiredModeSaves } from './storageMigration';
 import { installServiceWorkerUpdates } from './serviceWorkerUpdates';
@@ -22,10 +23,12 @@ document.addEventListener('visibilitychange', syncPageVisibility);
 installServiceWorkerUpdates();
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <TerritoryBoundary>
-      <Suspense fallback={<LoadingTerritory />}>
-        <App />
-      </Suspense>
-    </TerritoryBoundary>
+    <GameOwnership>
+      <TerritoryBoundary>
+        <Suspense fallback={<LoadingTerritory />}>
+          <App />
+        </Suspense>
+      </TerritoryBoundary>
+    </GameOwnership>
   </StrictMode>,
 );

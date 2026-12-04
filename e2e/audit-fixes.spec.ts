@@ -67,3 +67,121 @@ for (const input of ['keyboard', 'double-tap'] as const) {
     });
   }
 }
+
+test('F02 transfers unsaved moves before another tab can edit', async ({
+  page,
+  context,
+}) => {
+  await start(page);
+  const other = await context.newPage();
+  await other.goto('/');
+  await expect(other.getByRole('button', { name: 'Play here' })).toBeVisible();
+  await expect(other.getByRole('grid')).toHaveCount(0);
+  // Freeze the debounce so only the handoff flush can preserve this move.
+  await page.clock.install();
+  await page.clock.pauseAt(new Date(Date.now() + 100));
+  await page
+    .locator(`[data-cell-index="${first.solutionCells[0]}"]`)
+    .press('c');
+  await other.getByRole('button', { name: 'Play here' }).click();
+  await expect(other.getByRole('grid').locator('.live-cat')).toHaveCount(1);
+  await expect(page.getByRole('grid')).toHaveCount(0);
+  await other.locator(`[data-cell-index="${first.wrongCell}"]`).press('Space');
+  await other.waitForTimeout(350);
+  await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+  await page.getByRole('button', { name: 'Play here' }).click();
+  await expect(page.getByRole('grid').locator('.live-cat')).toHaveCount(1);
+  await expect(
+    page.locator(`[data-cell-index="${first.wrongCell}"]`),
+  ).toHaveAttribute('aria-label', /marked X/);
+  await expect(other.getByRole('grid')).toHaveCount(0);
+});
+
+test('F02 releases ownership after closing the active tab', async ({
+  page,
+  context,
+}) => {
+  await start(page);
+  await page
+    .locator(`[data-cell-index="${first.solutionCells[0]}"]`)
+    .press('c');
+  await expect
+    .poll(() =>
+      page.evaluate((key) => localStorage.getItem(key), first.sessionKey),
+    )
+    .not.toBeNull();
+  const other = await context.newPage();
+  await other.goto('/');
+  await expect(other.getByRole('button', { name: 'Play here' })).toBeVisible();
+  await page.close();
+  await other.getByRole('button', { name: 'Play here' }).click();
+  await expect(other.getByRole('grid').locator('.live-cat')).toHaveCount(1);
+});
+
+test('F02 never writes saves without browser coordination', async ({
+  page,
+}) => {
+  await page.addInitScript(() =>
+    Object.defineProperty(navigator, 'locks', { value: undefined }),
+  );
+  await page.goto('/');
+  await expect(
+    page.getByRole('heading', { name: 'Please update your browser' }),
+  ).toBeVisible();
+  await expect(page.getByRole('grid')).toHaveCount(0);
+  expect(
+    await page.evaluate(() =>
+      Object.keys(localStorage).filter((key) =>
+        key.startsWith('cat-territory-session-'),
+      ),
+    ),
+  ).toEqual([]);
+});
+
+test('F02 grants only one simultaneous startup', async ({ page, context }) => {
+  const other = await context.newPage();
+  await Promise.all([page.goto('/'), other.goto('/')]);
+  await expect
+    .poll(
+      async () =>
+        (await page.getByRole('grid').count()) +
+        (await other.getByRole('grid').count()),
+    )
+    .toBe(1);
+  await expect
+    .poll(
+      async () =>
+        (await page.getByRole('button', { name: 'Play here' }).count()) +
+        (await other.getByRole('button', { name: 'Play here' }).count()),
+    )
+    .toBe(1);
+});
+
+test('F02 re-reads the saved game after a cached-page lifecycle', async ({
+  page,
+  context,
+}) => {
+  await start(page);
+  await page
+    .locator(`[data-cell-index="${first.solutionCells[0]}"]`)
+    .press('c');
+  await page.evaluate(() =>
+    window.dispatchEvent(
+      new PageTransitionEvent('pagehide', { persisted: true }),
+    ),
+  );
+  const other = await context.newPage();
+  await other.goto('/');
+  await expect(other.getByRole('grid').locator('.live-cat')).toHaveCount(1);
+  await other
+    .locator(`[data-cell-index="${first.solutionCells[1]}"]`)
+    .press('c');
+  await page.evaluate(() =>
+    window.dispatchEvent(
+      new PageTransitionEvent('pageshow', { persisted: true }),
+    ),
+  );
+  await expect(page.getByRole('grid')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Play here' }).click();
+  await expect(page.getByRole('grid').locator('.live-cat')).toHaveCount(2);
+});

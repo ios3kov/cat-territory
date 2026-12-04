@@ -12,7 +12,7 @@ Use the existing Playwright suites and targeted regression cases.
 | Finding | State | Verification |
 |---|---|---|
 | F01: transient wrong cat saved | Fixed | 18 browser cases; keyboard/touch at 0/300/500ms; visual smoke passed |
-| F02: stale tab overwrite | Pending | Multiple tabs and concurrent writes |
+| F02: stale tab overwrite | Fixed | Browser-owned single writer; handoff flush; 9 Chromium and10 WebKit cases; visual smoke |
 | F03: active puzzle variant changes | Pending | Pinned puzzle and duplicate completion |
 | F04: reversed adaptation | Pending | Actual variants at phase boundaries |
 | F05: Undo count lost | Pending | Resume then complete |
