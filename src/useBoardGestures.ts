@@ -218,15 +218,13 @@ export function useBoardGestures({
       } else if (!isSolutionCell(idx)) {
         const restored = [...current] as CellState[];
         restored[idx] = previousTap.original;
-        const preview = [...restored] as CellState[];
-        preview[idx] = 2;
         feedbackLocked.current = true;
-        boardRef.current = preview;
-        setBoard(preview);
+        // The wrong cat is visual feedback only. Persist the restored board
+        // and undo the first tap immediately, even if the page closes now.
+        boardRef.current = restored;
+        setBoard(restored);
+        setHistory((items) => items.slice(0, -1));
         const restore = () => {
-          boardRef.current = restored;
-          setBoard(restored);
-          setHistory((items) => items.slice(0, -1));
           feedbackLocked.current = false;
         };
         if (onMistake) onMistake(idx, restore);
@@ -273,15 +271,8 @@ export function useBoardGestures({
       onCatRemoved?.();
       haptic('remove');
     } else if (!isSolutionCell(idx)) {
-      const restored = current,
-        preview = [...current] as CellState[];
-      preview[idx] = 2;
       feedbackLocked.current = true;
-      boardRef.current = preview;
-      setBoard(preview);
       const restore = () => {
-        boardRef.current = restored;
-        setBoard(restored);
         feedbackLocked.current = false;
       };
       if (onMistake) onMistake(idx, restore);

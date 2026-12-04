@@ -231,7 +231,7 @@ function GameBoardView({
           <div role="row" key={rowIndex} style={{ display: 'contents' }}>
             {row.map((region, colIndex) => {
               const idx = indexOf(rowIndex, colIndex, size),
-                value = board[idx],
+                value = mistakeCell === idx ? 2 : board[idx],
                 starter = starterCats.has(idx),
                 feedback = cellFeedback[idx],
                 celebrating = celebrateCats && value === 2;
