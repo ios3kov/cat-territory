@@ -49,13 +49,27 @@ export async function buildOfflineWorker(outDir) {
   // Hosting controls affect cached responses, but are not public resources.
   const controls = new Set(['_headers', '_redirects', '_routes.json']);
   const publicPaths = paths.filter((path) => !controls.has(path));
+  const precache = new Set(publicPaths.map((path) => './' + path));
+  const manifest = JSON.parse(
+    await readFile(join(outDir, 'manifest.webmanifest'), 'utf8'),
+  );
+  const base = 'https://offline.invalid/';
+  for (const icon of manifest.icons ?? []) {
+    const url = new URL(icon.src, base);
+    if (url.origin !== new URL(base).origin) continue;
+    const file = decodeURIComponent(url.pathname.slice(1));
+    if (!publicPaths.includes(file))
+      throw new Error(`Manifest icon is missing from the build: ${icon.src}`);
+    // A query-bearing icon is a separate cache key. Do not ignore all queries.
+    precache.add('./' + url.pathname.slice(1) + url.search);
+  }
+  const urls = [...precache].sort();
+  // Cache URL changes also create a release when physical bytes stay the same.
+  hashRecord('precache-urls', JSON.stringify(urls));
   const version = hash.digest('hex').slice(0, 20);
   const worker = template
     .replace('__RELEASE_VERSION__', version)
-    .replace(
-      '/* __PRECACHE__ */ []',
-      JSON.stringify(publicPaths.map((path) => './' + path)),
-    );
+    .replace('/* __PRECACHE__ */ []', JSON.stringify(urls));
   await writeFile(join(outDir, 'sw.js'), worker);
   await writeFile(
     htmlPath,

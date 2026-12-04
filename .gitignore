@@ -6,3 +6,5 @@ test-results/
 .env
 .env.*
 !.env.example
+# Recreated from scripts/assets/icon-180.b64 during the build.
+public/icon-180.png

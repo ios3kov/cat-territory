@@ -20,7 +20,7 @@ Use the existing Playwright suites and targeted regression cases.
 | F07: update interrupts another tab | Fixed | All-client agreement; 12 Chromium and 12 WebKit safety cases; 25 offline matrix cases; retries 0 |
 | F08: headers excluded from release | Fixed | All three hosting controls affect release; 4 Chromium and 4 WebKit cases; offline navigation policy |
 | F09: invalid cache metadata | Fixed | 17 Chromium and 4 WebKit cases; cold corruption, pin recovery, retained moves; lint/typecheck |
-| F10: offline icon URL mismatch | Pending | Exact manifest URLs offline |
+| F10: offline icon URL mismatch | Fixed | Exact icon URLs in precache; offline decoding in Chromium/WebKit; unlisted query rejected |
 | F11: vulnerable development tools | Pending | Full npm audit and gates |
 | F12: release hardening | Pending | Immutable actions, tested artifact, branch rules |
 | F13: WebKit instability | Pending | Instrument and verify touch setup |
@@ -100,3 +100,12 @@ A stable clock reader calculates elapsed time at every save. Victory stops the c
 - Pin tests retain cats, X marks, history, elapsed time, mistakes, hint usage and Undo count. Current and legacy readers preserve unrelated saves and pins.
 - All browser runs used retries 0. Lint, typecheck, scoped formatting and diff checks passed.
 - Logs: `../fix-work/logs/f09-chromium.log`, `f09-webkit.log`, `f09-lint.log`, `f09-typecheck.log`, `f09-format.log`.
+
+## F10 notes
+
+- Precache includes each local manifest icon URL with its exact query. Physical bytes are hashed once; the complete URL list also affects release identity.
+- The existing versioned manifest URL stays unchanged. Generated `public/icon-180.png` is ignored; the tracked base64 source still creates it.
+- PNG and SVG load after an offline navigation without a manual online image request. Chromium clears its HTTP cache while keeping CacheStorage. WebKit loses the server connection; fixture responses use no-store.
+- An unlisted icon query fails offline, confirming that the worker does not globally ignore query strings.
+- Ten combined F08/F10 checks passed across Chromium and WebKit with retries 0. Build, security and scoped formatting passed.
+- Log: `../fix-work/logs/f10-tests.log`.
