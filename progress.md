@@ -12,7 +12,7 @@ Use the existing Playwright suites and targeted regression cases.
 | Finding | State | Verification |
 |---|---|---|
 | F01: transient wrong cat saved | Fixed | 18 browser cases; keyboard/touch at 0/300/500ms; visual smoke passed |
-| F02: stale tab overwrite | Fixed | Browser-owned single writer; handoff flush; 9 Chromium and10 WebKit cases; visual smoke |
+| F02: stale tab overwrite | Fixed | Browser-owned single writer; handoff flush; 9 Chromium and 10 WebKit cases; visual smoke |
 | F03: active puzzle variant changes | Fixed | Full puzzle pin; owner-only completion; 20 combined Chromium and 18 WebKit cases; lint/typecheck; visual smoke |
 | F04: reversed adaptation | Fixed | 10 phases; 31 actual variants across 5–10 cells per side; exact base JSON; 10 Chromium identity cases |
 | F05: Undo count lost | Fixed | 5 Chromium and 10 WebKit cases; resume, handoff, legacy, Restart, invalid metadata; visual smoke |
@@ -22,7 +22,7 @@ Use the existing Playwright suites and targeted regression cases.
 | F09: invalid cache metadata | Fixed | 17 Chromium and 4 WebKit cases; cold corruption, pin recovery, retained moves; lint/typecheck |
 | F10: offline icon URL mismatch | Fixed | Exact icon URLs in precache; offline decoding in Chromium/WebKit; unlisted query rejected |
 | F11: vulnerable development tools | Fixed | Full npm audit 15 affected packages → 0; production audit 0; build/lint/typecheck/security and visual smoke |
-| F12: release hardening | Pending | Immutable actions, tested artifact, branch rules |
+| F12: release hardening | Code complete; external controls open | 50 release regressions, immutable build consumed by checks, pinned tooling; main protection and Cloudflare Builds settings require authenticated verification |
 | F13: WebKit instability | Fixed | Shared native-touch Clock helper; Chromium 89 pass/10 skip; WebKit 60 pass/6 skip; former failures repeat3 6/6; retries 0 |
 | F14: cold 10×10 generation | Fixed | Exact baseline JSON;9 solver/adaptation cases;6 before/after cold samples;4s DOM budget |
 
@@ -77,7 +77,7 @@ A stable clock reader calculates elapsed time at every save. Victory stops the c
 - All browser checks used retries 0. Build, lint, typecheck, security checks and scoped formatting passed.
 - Main pointer/blur and ownership tests use native mouse events. Composition, after-READY input and hidden lifecycle races are simulated explicitly.
 - Logs: `../fix-work/logs/f07-focused.log`, `f07-hidden-handoff.log`, `f07-webkit-safety.log`, `f07-offline.log`.
-- F08 header hashing and F10 query-bearing icons remain separate pending fixes.
+- F08 header hashing and F10 query-bearing icons were completed separately below.
 
 ## F08 notes
 
@@ -112,12 +112,12 @@ A stable clock reader calculates elapsed time at every save. Victory stops the c
 
 ## F11 notes
 
-- Updated ESLint to10.16.0, typescript-eslint to8.74.0 and Vite to6.4.6. Compatible transitive updates remove all currently reported advisories.
+- Updated ESLint to 10.16.0, typescript-eslint to 8.74.0 and Vite to 6.4.6. Compatible transitive updates remove all currently reported advisories.
 - No forced major overrides or `npm audit fix --force` were used. Runtime React dependencies remain unchanged.
-- The initially considered Vite6.4.4 itself has GHSA-8g5g-mxqh-grgj. The final locked6.4.6 passes the full audit.
-- Before:15 affected development packages (1critical,4high,10moderate). After:0 across the full tree; production audit also0. These counts describe affected packages, not distinct exploits.
+- The initially considered Vite 6.4.4 itself has GHSA-8g5g-mxqh-grgj. The final locked 6.4.6 passes the full audit.
+- Before: 15 affected development packages (1 critical, 4 high, 10 moderate). After: 0 across the full tree; production audit also 0. These counts describe affected packages, not distinct exploits.
 - CI now runs both `audit:prod` and the full `audit:all` at moderate severity.
-- Format, lint, typecheck, build, security check and a25-cell visual smoke passed. Final browser suites run after the remaining fixes.
+- Format, lint, typecheck, build, security check and a 25-cell visual smoke passed. Final browser suites run after the remaining fixes.
 - Evidence: `../fix-work/dependency-audit-before.json`, `dependency-audit-after-f11.json`, `dependency-paths-after-f11.json` and `logs/f11-*.log`.
 
 ## F12 notes
@@ -132,8 +132,10 @@ A stable clock reader calculates elapsed time at every save. Victory stops the c
 - Validation passed: 50 Node regressions, actionlint, formatting, lint, typecheck, one production build and security checks. The full dependency audit reports zero vulnerabilities.
 - Two offline cases and all three existing performance scenarios consumed that build. Hash verification passed after both consumers.
 - A local gate-attempt fixture accepted build attempt 1 under gate attempt 2. Wrangler dry-run used its validated assets without credentials; file hashes remained unchanged.
-- Real GitHub partial-rerun validation remains pending until the updated workflow runs. Main branch protection remains pending GitHub sign-in and the external rule change.
-- Evidence: `../fix-work/logs/f12-*.log`, `dependency-audit-after-f12.json`, `f12-actionlint-result.json` and `f12-artifact/`.
+- The audit PR records real GitHub partial-rerun validation before release. Main branch protection requires authenticated settings and the external rule change.
+- A separate historical Cloudflare Workers Builds check completed before the baseline gate. Its current configuration remains unread; the old check alone does not prove production traffic switched.
+- F12 also requires confirmation that Cloudflare Builds cannot independently deploy production. These settings live outside the repository.
+- Evidence: `../fix-work/logs/f12-*.log`, `../fix-work/dependency-audit-after-f12.json`, `../fix-work/logs/f12-actionlint-result.json`, `../fix-work/f12-artifact/` and `../fix-work/f12-cloudflare-builds-review.md`.
 
 
 ## F13 notes

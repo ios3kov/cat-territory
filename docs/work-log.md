@@ -2,6 +2,36 @@
 
 Short persistent handoff log. Update after each completed engineering step.
 
+## Current step — 2026-12-04 audit remediation
+
+- Implemented source corrections for F01–F14 on `fix/audit-2026-12-04`.
+- Protected session state, puzzle identity, Undo counts and elapsed time. Coordinated ownership and updates across tabs.
+- Corrected adaptive direction, cache validation, release identity and offline icon URLs.
+- Updated vulnerable development dependencies and added full-tree dependency checks.
+- Release workflows now test and deploy the same immutable artifact. Actions and Wrangler are pinned.
+- Stabilized native-touch setup without changing the game's 70–240 ms gesture interval.
+- Optimized generation while preserving complete baseline puzzles at indices 24, 33 and 43.
+- Median cold-grid mounting fell from 5,726 to 1,712 ms at index 33.
+- Median cold-grid mounting fell from 5,835 to 1,615 ms at index 43.
+- Each comparison used three fresh contexts on the same host. The later 800 ms assembly animation is excluded.
+- Added a 4,000 ms cold-grid budget. Existing rendering and interaction budgets remain enforced.
+- Targeted evidence is recorded in `progress.md`. Final acceptance outcomes belong to the audit PR and verification report.
+
+### Remaining external release controls
+
+F12 remains partially open until external settings are verified:
+
+1. Require pull requests and a current successful `production gate` on `main`, including administrators.
+2. Prohibit force pushes and deletion. Require conversation resolution without adding mandatory reviewers for the solo owner.
+3. Confirm that Cloudflare Workers Builds cannot independently deploy production.
+
+The baseline commit has a separate historical Cloudflare Builds check. Its current deployment configuration has not been read.
+That historical check does not prove a current production bypass.
+
+Next: verify these external controls through authenticated settings. Merging and production deployment remain separate user decisions.
+
+The source baseline remains `50eb4c5fbebf627262382bf8ed8b62e450db0c70`. This remediation does not deploy the feature branch.
+
 ## 2026-09-19 — Production hardening
 
 - PR #33 merged into `main`.
@@ -26,9 +56,9 @@ Verification before merge: full PR gate passed.
 - PR #34 merged into `main`.
 - Merge commit: `ff7c25d82beda231f2589ab653ae4c2ca19f82f5`.
 
-## Current step
+## 2026-09-19 — Historical checkpoint before CI #275 completed
 
-Post-merge CI #275 is running on `main`.
+At this checkpoint, post-merge CI #275 was running on `main`.
 
 Already passed:
 - install
