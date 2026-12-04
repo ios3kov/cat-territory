@@ -1,10 +1,34 @@
 import { test, expect, type Page } from '@playwright/test';
 import { levelData } from './helpers/generatedLevel';
 import { getLevel } from '../src/infiniteLevels';
+import type { CatalogLevel } from '../src/levelCatalog';
 
 const persisted = <T>(value: T): T => JSON.parse(JSON.stringify(value));
 const current = persisted(levelData(13));
-const alternate = persisted(getLevel(13, 1));
+// The actual v5 offset +1 puzzle from 50eb4c5. Migration fixtures must not
+// change when the current adaptive selector starts choosing other candidates.
+const alternate: CatalogLevel = {
+  id: 'generated-v1-13-7',
+  name: 'Amber Rooftop',
+  size: 7,
+  regions: [
+    [0, 0, 6, 6, 6, 6, 6],
+    [0, 0, 0, 6, 2, 1, 1],
+    [6, 6, 6, 6, 2, 1, 6],
+    [6, 3, 3, 4, 2, 1, 6],
+    [6, 3, 3, 4, 5, 1, 6],
+    [6, 3, 4, 4, 5, 5, 6],
+    [6, 6, 6, 6, 6, 6, 6],
+  ],
+  solution: [0, 6, 4, 1, 3, 5, 2],
+  difficulty: 'Medium',
+  searchNodes: 251,
+  logicalScore: 47,
+  source: 'curated',
+  chapter: 3,
+  chapterName: 'Long Hallways',
+  starterCats: [],
+};
 const future = persisted(levelData(14));
 const futureAlternate = persisted(getLevel(14, 1));
 const pinKey = 'cat-territory-active-puzzle-v1';
@@ -192,6 +216,43 @@ test('F03 restores compatible legacy v3 moves from an older cached variant', asy
   await page.reload();
   await expect(page.getByRole('grid').locator('.live-cat')).toHaveCount(1);
   expect((await pinned(page)).level).toEqual(current.level);
+});
+
+test('F04 recovers and pins a nonzero v5 variant after adaptive cache versioning', async ({
+  page,
+}) => {
+  const board = Array(49).fill(0);
+  board[alternate.solution[0]] = 2;
+  const raw = legacy(board);
+  await start(page, { legacy: raw, offset: 0 });
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+    alternate.name,
+  );
+  await expect(page.getByRole('grid').locator('.live-cat')).toHaveCount(1);
+  expect((await pinned(page)).level).toEqual(alternate);
+  expect(await backups(page)).toContain(raw);
+  const caches = await page.evaluate(async () => {
+    const levels = await import('/src/infiniteLevels.ts');
+    return {
+      legacy: levels.readLegacyGenerated(13, 1),
+      current: levels.readGenerated(13, 1),
+    };
+  });
+  expect(caches.legacy).toEqual(alternate);
+  expect(caches.current).toBeNull();
+  await page.evaluate((key) => {
+    const profile = JSON.parse(localStorage.getItem(key)!);
+    localStorage.setItem(key, JSON.stringify({ ...profile, offset: 1 }));
+    for (const name of Object.keys(localStorage))
+      if (name.startsWith('cat-territory-generated-'))
+        localStorage.removeItem(name);
+  }, profileKey);
+  await page.reload();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+    alternate.name,
+  );
+  await expect(page.getByRole('grid').locator('.live-cat')).toHaveCount(1);
+  expect((await pinned(page)).level).toEqual(alternate);
 });
 
 test('F03 retains the exact ambiguous legacy payload without claiming its original geometry', async ({

@@ -15,6 +15,7 @@ import {
   progressionPhase,
   levelSizeAt,
   readGenerated,
+  readLegacyGenerated,
   rememberGenerated,
 } from '../src/infiniteLevels';
 import { analyzePuzzle } from '../src/puzzleEngine';
@@ -192,15 +193,139 @@ test('adaptive difficulty uses hysteresis and never jumps more than one step', (
   }
 });
 
-test('adaptive difficulty preserves the size curve and clamps phase changes', () => {
-  for (let index = 0; index < 60; index++) {
-    const size = levelSizeAt(index);
-    expect(levelSizeAt(index)).toBe(size);
+test('F04 adaptation moves through difficulty ranks across every phase', () => {
+  const expected = [
+    [0, 0, 0, 1],
+    [0, 0, 1, 5],
+    [1, 5, 2, 6],
+    [2, 6, 3, 7],
+    [3, 7, 4, 8],
+    [0, 1, 5, 2],
+    [5, 2, 6, 3],
+    [6, 3, 7, 4],
+    [7, 4, 8, 9],
+    [4, 8, 9, 9],
+  ];
+  for (let phase = 0; phase < 10; phase++) {
+    const index = 24 + phase;
+    const phases = [-2, -1, 0, 1].map((offset) =>
+      adaptiveProgressionPhase(index, offset),
+    );
+    expect(phases, `base phase ${phase}`).toEqual(expected[phase]);
     expect(adaptiveProgressionPhase(index, -20)).toBe(0);
     expect(adaptiveProgressionPhase(index, 20)).toBe(9);
-    const base = progressionPhase(index);
-    expect(adaptiveProgressionPhase(index, 1)).toBe(Math.min(9, base + 1));
-    expect(adaptiveProgressionPhase(index, -2)).toBe(Math.max(0, base - 2));
+    expect(phases[2]).toBe(progressionPhase(index));
+    const floors = phases.map((value) => minimumDifficulty(9, false, value));
+    expect(floors).toEqual([...floors].sort((a, b) => a - b));
+    for (const size of [5, 6, 7, 8, 10]) {
+      const otherFloors = phases.map((value) =>
+        minimumDifficulty(size, false, value),
+      );
+      expect(otherFloors).toEqual([...otherFloors].sort((a, b) => a - b));
+    }
+  }
+});
+
+test('F04 a higher target cannot reduce difficulty by changing the shape penalty weight', () => {
+  const base = getLevel(19);
+  const regions = (counts: number[]) => {
+    const cells = counts.flatMap((count, group) => Array(count).fill(group));
+    return Array.from({ length: 8 }, (_, row) =>
+      cells.slice(row * 8, (row + 1) * 8),
+    );
+  };
+  const candidates = [
+    { ...base, logicalScore: 128, regions: regions(Array(8).fill(8)) },
+    { ...base, logicalScore: 138, regions: regions([14, 2, 8, 8, 8, 8, 8, 8]) },
+  ];
+  // The targets are 150 and 157. Variable normalization would pick 138 then
+  // 128; a common offset-zero normalizer keeps the shape trade-off unchanged.
+  expect(chooseCandidate(candidates, 0, false, 7, 7)?.logicalScore).toBe(138);
+  expect(chooseCandidate(candidates, 0, false, 4, 7)?.logicalScore).toBe(138);
+});
+
+test('F04 actual variants stay monotonic across rest boundaries and board sizes', async ({}, testInfo) => {
+  test.skip(testInfo.project.name !== 'chromium', 'Pure generator runs once');
+  test.setTimeout(120000);
+  const sizes = new Map([
+    [0, 5],
+    [6, 6],
+    [12, 7],
+    [13, 7],
+    [19, 8],
+    [28, 9],
+    [29, 9],
+    [38, 10],
+  ]);
+  for (const [index, size] of sizes) {
+    const offsets = size === 10 ? [-2, 0, 1] : [-2, -1, 0, 1];
+    const scores: number[] = [];
+    for (const offset of offsets) {
+      const level = getLevel(index, offset);
+      expect(level.size, `index ${index}, offset ${offset}`).toBe(size);
+      expect(level.size).toBe(levelSizeAt(index));
+      const analysis = analyzePuzzle(level.regions);
+      expect(analysis.solutionCount).toBe(1);
+      expect(analysis.firstSolution).toEqual(level.solution);
+      expect(analysis.logicalSolved).toBe(true);
+      expect(analysis.logicalScore).toBe(level.logicalScore);
+      scores.push(level.logicalScore);
+    }
+    expect(scores, `index ${index}`).toEqual([...scores].sort((a, b) => a - b));
+  }
+});
+
+test('F04 offset zero preserves complete baseline levels and Moon Runs', async ({}, testInfo) => {
+  test.skip(testInfo.project.name !== 'chromium', 'Pure generator runs once');
+  test.setTimeout(120000);
+  // Exact JSON.stringify output captured from 50eb4c5 before adaptive changes.
+  const expected = new Map([
+    [24, '3888105c33d6c54d374f48357de4875f202e7cbf8a38eda0521e81d402b5202c'],
+    [33, '39031d01f77a7dfdb91f87078107bc3a9d0f3f890b02679a4215134b8381dbaa'],
+    [43, '3f82bb09bf0bf0c2452d0fff8670ffc82e442bd067976efdfc6cfe39db6bd86e'],
+  ]);
+  for (const [index, hash] of expected) {
+    expect(
+      createHash('sha256')
+        .update(JSON.stringify(getLevel(index, 0)))
+        .digest('hex'),
+      `index ${index}`,
+    ).toBe(hash);
+  }
+});
+
+test('F04 versions only adaptive cache keys and retains legacy variant reads', () => {
+  const base = getLevel(2);
+  const memory = new Map<string, string>([
+    ['cat-territory-generated-v5-2', JSON.stringify(base)],
+    [
+      'cat-territory-generated-v5-2-adaptive-1',
+      JSON.stringify({ ...base, name: 'Legacy adaptive variant' }),
+    ],
+  ]);
+  const previous = globalThis.localStorage;
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (key: string) => memory.get(key) ?? null,
+      setItem: (key: string, value: string) => void memory.set(key, value),
+      removeItem: (key: string) => void memory.delete(key),
+    },
+  });
+  try {
+    expect(readGenerated(2, 0)).toEqual(base);
+    expect(readGenerated(2, 1)).toBeNull();
+    expect(readLegacyGenerated(2, 1)?.name).toBe('Legacy adaptive variant');
+    rememberGenerated(2, { ...base, name: 'Current adaptive variant' }, 1);
+    expect(readGenerated(2, 1)?.name).toBe('Current adaptive variant');
+    expect(readLegacyGenerated(2, 1)?.name).toBe('Legacy adaptive variant');
+    expect(memory.has('cat-territory-generated-v5-2-adaptive-v2-1')).toBe(true);
+    expect(readGenerated(2, 0)).toEqual(base);
+  } finally {
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      value: previous,
+    });
   }
 });
 

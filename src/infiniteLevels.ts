@@ -293,6 +293,9 @@ function expandRegions(
 const CURVE = [
     0.72, 0.8, 0.9, 1.01, 1.12, 0.84, 0.95, 1.07, 1.18, 1.28,
   ] as const,
+  PHASES_BY_DIFFICULTY = Array.from(CURVE.keys()).sort(
+    (a, b) => CURVE[a] - CURVE[b],
+  ),
   BASE_TARGET: Record<number, number> = {
     5: 7,
     6: 18,
@@ -319,10 +322,17 @@ function penalty(level: CatalogLevel) {
   return imbalance * 0.34 + Math.max(0, dominant - 0.28) * 1.4;
 }
 
-function candidateScore(level: CatalogLevel, special: boolean, phase: number) {
-  const desired = target(level.size, special, phase);
+function candidateScore(
+  level: CatalogLevel,
+  special: boolean,
+  phase: number,
+  basePhase: number,
+) {
+  const desired = target(level.size, special, phase),
+    normalizer = target(level.size, special, basePhase);
+  // Keep the shape penalty's weight fixed across this level's adaptive variants.
   return (
-    Math.abs(level.logicalScore - desired) / Math.max(1, desired) +
+    Math.abs(level.logicalScore - desired) / Math.max(1, normalizer) +
     penalty(level)
   );
 }
@@ -398,7 +408,7 @@ export function isGeneratedLevel(
 function generatedStorageKey(index: number, phaseOffset = 0) {
   return phaseOffset === 0
     ? `${PERSISTED_LEVEL_PREFIX}${index}`
-    : `${PERSISTED_LEVEL_PREFIX}${index}-adaptive-${Math.trunc(phaseOffset)}`;
+    : `${PERSISTED_LEVEL_PREFIX}${index}-adaptive-v2-${Math.trunc(phaseOffset)}`;
 }
 
 export function readGenerated(levelIndex: number, phaseOffset = 0) {
@@ -506,6 +516,7 @@ export function chooseCandidate(
   floor: number,
   special: boolean,
   phase: number,
+  basePhase = phase,
 ) {
   const qualified = candidates.filter(
     (candidate) => candidate.logicalScore >= floor,
@@ -517,8 +528,8 @@ export function chooseCandidate(
       null,
     );
   return qualified.reduce((best, candidate) =>
-    candidateScore(candidate, special, phase) <
-    candidateScore(best, special, phase)
+    candidateScore(candidate, special, phase, basePhase) <
+    candidateScore(best, special, phase, basePhase)
       ? candidate
       : best,
   );
@@ -530,6 +541,7 @@ function select(
   meta: Parameters<typeof candidate>[3],
   special: boolean,
   phase: number,
+  basePhase: number,
 ) {
   const floor = minimumDifficulty(size, special, phase),
     budget = special ? 96 : floor > 0 ? 72 : 48,
@@ -538,7 +550,7 @@ function select(
     const next = candidate(seed, size, variant, meta);
     if (next) candidates.push(next);
   }
-  return chooseCandidate(candidates, floor, special, phase);
+  return chooseCandidate(candidates, floor, special, phase, basePhase);
 }
 
 export function progressionPhase(index: number) {
@@ -552,7 +564,12 @@ export function progressionPhase(index: number) {
 }
 
 export function adaptiveProgressionPhase(index: number, offset = 0) {
-  return Math.max(0, Math.min(9, progressionPhase(index) + Math.trunc(offset)));
+  // The progression wave includes rest phases. Adapt through difficulty ranks,
+  // preserving that wave at offset zero without reversing at a rest boundary.
+  const rank = PHASES_BY_DIFFICULTY.indexOf(progressionPhase(index));
+  return PHASES_BY_DIFFICULTY[
+    Math.max(0, Math.min(CURVE.length - 1, rank + Math.trunc(offset)))
+  ];
 }
 
 function generate(levelIndex: number, phaseOffset = 0) {
@@ -573,6 +590,7 @@ function generate(levelIndex: number, phaseOffset = 0) {
       },
       special,
       phase,
+      progressionPhase(index),
     );
   if (best) return best;
   throw new Error(`Unable to generate level ${index + 1}.`);

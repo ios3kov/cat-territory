@@ -14,7 +14,7 @@ Use the existing Playwright suites and targeted regression cases.
 | F01: transient wrong cat saved | Fixed | 18 browser cases; keyboard/touch at 0/300/500ms; visual smoke passed |
 | F02: stale tab overwrite | Fixed | Browser-owned single writer; handoff flush; 9 Chromium and10 WebKit cases; visual smoke |
 | F03: active puzzle variant changes | Fixed | Full puzzle pin; owner-only completion; 20 combined Chromium and 18 WebKit cases; lint/typecheck; visual smoke |
-| F04: reversed adaptation | Pending | Actual variants at phase boundaries |
+| F04: reversed adaptation | Fixed | 10 phases; 31 actual variants across 5–10 cells per side; exact base JSON; 10 Chromium identity cases |
 | F05: Undo count lost | Pending | Resume then complete |
 | F06: hidden time lost | Pending | Hidden lifecycle then flush |
 | F07: update interrupts another tab | Pending | Two clients and active input |
@@ -40,3 +40,16 @@ Audit reproductions and baseline logs remain in the sibling `audit-work` directo
 - Test log: `../audit-work/fixes/f03-tests.log`. Browser output: `../audit-work/fixes/f03-results`.
 
 - F03 integration: F01–F03 combined Chromium 20/20; F03 WebKit 18/18; visual smoke 25 cells, no console errors.
+
+## F04 notes
+
+- Adaptation follows difficulty-ranked coefficients while offset zero keeps the original progression wave.
+- Candidate selection uses the same offset-zero normalizer for every variant, preserving the shape penalty's weight.
+- Only nonzero adaptive caches use `adaptive-v2` keys. Base v5 caches, pinned puzzle payloads and v5 recovery reads remain compatible.
+- Five focused logic tests passed: all phases, shape-penalty regression, 31 real variants across sizes 5–10, full baseline JSON and cache versioning.
+- Full serialized levels at indices 24, 33 and 43 match the `50eb4c5` SHA256 baselines exactly.
+- All 10 Chromium identity cases passed, including nonzero v5 recovery followed by profile changes, cache removal and reload.
+- The first combined run exposed an outdated test fixture: the corrected +1 variant at index 13 now matches the base geometry.
+- The legacy fixture now contains the actual `50eb4c5` v5 puzzle, independent of future generator changes. The identity suite passed after that correction.
+- `npm run lint` and `npm run typecheck` passed. Product edits are limited to `src/infiniteLevels.ts`.
+- Logs: `../fix-work/logs/f04-focused.log`, `f04-identity.log`, `f04-lint.log`, `f04-typecheck.log`.
