@@ -25,6 +25,7 @@ export type Site = {
     failAsset?: boolean,
     notifyActivation?: boolean,
   ) => Promise<string>;
+  releaseWithHeaders: (name: string, headers: string) => Promise<string>;
   restoreInitial: () => string;
   legacy: () => Promise<void>;
   activated: (release: string) => boolean;
@@ -128,6 +129,26 @@ export const test = base.extend<{ site: Site }>({
         );
         if (!file.startsWith(active + '/')) throw Error('Invalid path');
         const bytes = await readFile(file);
+        // Apply hosting headers. This loopback HTTP fixture omits only the
+        // HTTPS transport directive; the built artifact stays byte-identical.
+        const headers = await readFile(join(active, '_headers'), 'utf8').catch(
+          () => '',
+        );
+        let wildcard = false;
+        for (const line of headers.split('\n')) {
+          if (/^\S/.test(line)) wildcard = line.trim() === '/*';
+          else if (wildcard && line.includes(':')) {
+            const colon = line.indexOf(':');
+            const name = line.slice(0, colon).trim();
+            const value = line.slice(colon + 1).trim();
+            res.setHeader(
+              name,
+              name.toLowerCase() === 'content-security-policy'
+                ? value.replace(/;\s*upgrade-insecure-requests\b/g, '')
+                : value,
+            );
+          }
+        }
         res.setHeader(
           'Content-Type',
           extname(file) === '.js'
@@ -136,7 +157,13 @@ export const test = base.extend<{ site: Site }>({
               ? 'text/css'
               : extname(file) === '.html'
                 ? 'text/html'
-                : 'application/octet-stream',
+                : extname(file) === '.svg'
+                  ? 'image/svg+xml'
+                  : extname(file) === '.png'
+                    ? 'image/png'
+                    : extname(file) === '.webmanifest'
+                      ? 'application/manifest+json'
+                      : 'application/octet-stream',
         );
         res.setHeader('Cache-Control', 'no-store');
         res.end(bytes);
@@ -151,6 +178,15 @@ export const test = base.extend<{ site: Site }>({
       await use({
         url: `http://127.0.0.1:${address.port}`,
         release,
+        async releaseWithHeaders(name, headers) {
+          const dir = join(root, name);
+          await cp(resolve('dist'), dir, { recursive: true });
+          await writeFile(join(dir, '_headers'), headers);
+          const result = await buildOfflineWorker(dir);
+          blocked = null;
+          active = dir;
+          return result.version;
+        },
         initialRelease,
         activated: (version) => activationSignals.has(version),
         restoreInitial() {

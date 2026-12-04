@@ -18,7 +18,7 @@ Use the existing Playwright suites and targeted regression cases.
 | F05: Undo count lost | Fixed | 5 Chromium and 10 WebKit cases; resume, handoff, legacy, Restart, invalid metadata; visual smoke |
 | F06: hidden time lost | Fixed | 12 combined Chromium and 10 WebKit cases; frozen ticks, update/pagehide/handoff, victory/records/next; visual smoke |
 | F07: update interrupts another tab | Fixed | All-client agreement; 12 Chromium and 12 WebKit safety cases; 25 offline matrix cases; retries 0 |
-| F08: headers excluded from release | Pending | Headers-only release |
+| F08: headers excluded from release | Fixed | All three hosting controls affect release; 4 Chromium and 4 WebKit cases; offline navigation policy |
 | F09: invalid cache metadata | Pending | Corruption and recovery |
 | F10: offline icon URL mismatch | Pending | Exact manifest URLs offline |
 | F11: vulnerable development tools | Pending | Full npm audit and gates |
@@ -78,3 +78,12 @@ A stable clock reader calculates elapsed time at every save. Victory stops the c
 - Main pointer/blur and ownership tests use native mouse events. Composition, after-READY input and hidden lifecycle races are simulated explicitly.
 - Logs: `../fix-work/logs/f07-focused.log`, `f07-hidden-handoff.log`, `f07-webkit-safety.log`, `f07-offline.log`.
 - F08 header hashing and F10 query-bearing icons remain separate pending fixes.
+
+## F08 notes
+
+- Release hashing includes `_headers`, `_redirects` and `_routes.json`; these files never enter the precache list.
+- Length-delimited records include paths, byte lengths and bytes. Normalized document metadata keeps repeated builds identical.
+- A headers-only release updates the actual offline navigation response in Chromium and WebKit. Tests inspect reload responses, not a network fetch.
+- Eight focused cases passed with retries 0. Build, security check and scoped formatting passed.
+- The loopback HTTP fixture applies the hosting policy except its HTTPS transport directive. Production headers and built artifact bytes remain unchanged. HTTPS transport behavior is not claimed by this test.
+- Log: `../fix-work/logs/f08-tests.log`.
