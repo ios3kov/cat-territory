@@ -20,7 +20,7 @@ const scenarios = [
     name: 'desktop',
     width: 1280,
     height: 800,
-    cpuThrottle: 1,
+    rendererCpuThrottle: 1,
     levelIndex: 0,
     expectedCells: 25,
     lcpLimit: 1500,
@@ -32,7 +32,7 @@ const scenarios = [
     name: 'mobile',
     width: 393,
     height: 851,
-    cpuThrottle: 4,
+    rendererCpuThrottle: 4,
     levelIndex: 0,
     expectedCells: 25,
     lcpLimit: 2000,
@@ -41,10 +41,10 @@ const scenarios = [
     heapLimitMb: 32,
   },
   {
-    name: 'low-end-10x10',
+    name: 'cached-10x10-renderer-6x',
     width: 360,
     height: 740,
-    cpuThrottle: 6,
+    rendererCpuThrottle: 6,
     levelIndex: 33,
     expectedCells: 100,
     lcpLimit: 3000,
@@ -54,6 +54,16 @@ const scenarios = [
     heapLimitMb: 40,
   },
 ];
+
+// A loading screen can produce an early LCP while the Worker is still busy.
+// Gate complete grid DOM availability, with no generated level or active pin.
+// This excludes the board's 800ms assembly animation, which input can cancel.
+// The 4s budget rejects the measured 5.7–6.0s baseline and leaves CI headroom.
+const coldScenarios = [
+  { name: 'cold-10x10-level-34', levelIndex: 33, expectedCells: 100 },
+  { name: 'cold-10x10-level-44', levelIndex: 43, expectedCells: 100 },
+].map((scenario) => ({ ...scenario, gridDomReadyLimit: 4000 }));
+const coldSamples = 3;
 
 const server = spawn(
   'node',
@@ -98,7 +108,7 @@ try {
       name,
       width,
       height,
-      cpuThrottle,
+      rendererCpuThrottle,
       levelIndex,
       expectedCells,
       seededLevel,
@@ -106,7 +116,9 @@ try {
     const page = await browser.newPage({ viewport: { width, height } });
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('Performance.enable');
-    await cdp.send('Emulation.setCPUThrottlingRate', { rate: cpuThrottle });
+    await cdp.send('Emulation.setCPUThrottlingRate', {
+      rate: rendererCpuThrottle,
+    });
     await page.addInitScript(
       ({ index, seededLevel }) => {
         window.metrics = {
@@ -176,7 +188,8 @@ try {
         ?.value ?? 0;
     results.push({
       name,
-      cpuThrottle,
+      rendererCpuThrottle,
+      workerCpuThrottle: 'not emulated',
       levelIndex,
       ...(await page.evaluate(() => ({
         ...window.metrics,
@@ -193,17 +206,112 @@ try {
     await page.close();
   }
 
+  // Every sample owns a fresh context, so HTTP/PWA storage and active puzzle
+  // identity cannot turn a cold-generation check into a cached UI check.
+  for (let sample = 1; sample <= coldSamples; sample++) {
+    for (const scenario of coldScenarios) {
+      const context = await browser.newContext({
+        viewport: { width: 360, height: 740 },
+      });
+      try {
+        const page = await context.newPage();
+        const errors = [];
+        page.on('pageerror', (error) => errors.push(error.message));
+        await page.addInitScript(
+          ({ index, expectedCells }) => {
+            localStorage.clear();
+            localStorage.setItem('cat-territory-progress-migrated-v3', '1');
+            localStorage.setItem(
+              'cat-territory-current-level-v3',
+              String(index),
+            );
+            localStorage.setItem('cat-territory-gesture-coach-v3', 'done');
+            localStorage.setItem('cat-territory-sound-enabled-v1', '0');
+            window.coldMetrics = {
+              gridDomReadyMs: 0,
+              generatedEntriesBeforeLoad: Object.keys(localStorage).filter(
+                (key) => key.startsWith('cat-territory-generated-'),
+              ).length,
+              activePinBeforeLoad: localStorage.getItem(
+                'cat-territory-active-puzzle-v1',
+              ),
+            };
+            const observer = new MutationObserver(() => {
+              const grid = document.querySelector('[role="grid"]');
+              if (
+                !grid ||
+                !grid.getClientRects().length ||
+                grid.querySelectorAll('[role="gridcell"]').length !==
+                  expectedCells
+              )
+                return;
+              window.coldMetrics.gridDomReadyMs = performance.now();
+              observer.disconnect();
+            });
+            observer.observe(document, { childList: true, subtree: true });
+          },
+          { index: scenario.levelIndex, expectedCells: scenario.expectedCells },
+        );
+        await page.goto('http://127.0.0.1:4175');
+        await page.getByRole('grid').waitFor({ timeout: 30000 });
+        await page.waitForFunction(
+          () => window.coldMetrics.gridDomReadyMs > 0,
+          null,
+          { timeout: 30000 },
+        );
+        results.push({
+          name: scenario.name,
+          cold: true,
+          sample,
+          levelIndex: scenario.levelIndex,
+          rendererCpuThrottle: 1,
+          workerCpuThrottle: 'not emulated',
+          assemblyAnimationIncluded: false,
+          ...(await page.evaluate(() => ({
+            ...window.coldMetrics,
+            gridCells: document.querySelectorAll('[role="gridcell"]').length,
+          }))),
+          errors,
+        });
+      } finally {
+        await context.close();
+      }
+    }
+  }
+
   console.log(JSON.stringify(results, null, 2));
   if (process.argv.includes('--check')) {
     const failures = [];
     for (const result of results) {
-      const scenario = scenarios.find(({ name }) => name === result.name);
-      const maxLongTask = Math.max(0, ...result.longTasks);
-      const maxEvent = Math.max(0, ...result.events);
       if (result.errors.length)
         failures.push(
           `${result.name}: runtime errors: ${result.errors.join('; ')}`,
         );
+      if (result.cold) {
+        const scenario = coldScenarios.find(({ name }) => name === result.name);
+        if (!(
+          result.gridDomReadyMs > 0 &&
+          result.gridDomReadyMs <= scenario.gridDomReadyLimit
+        ))
+          failures.push(
+            `${result.name} sample ${result.sample}: grid DOM ready ${Math.round(result.gridDomReadyMs)}ms > ${scenario.gridDomReadyLimit}ms or unavailable`,
+          );
+        if (
+          result.generatedEntriesBeforeLoad !== 0 ||
+          result.activePinBeforeLoad !== null
+        )
+          failures.push(
+            `${result.name}: cold sample started with a generated cache or active pin`,
+          );
+        if (result.gridCells !== scenario.expectedCells)
+          failures.push(
+            `${result.name}: expected ${scenario.expectedCells} cells, got ${result.gridCells}`,
+          );
+        continue;
+      }
+      const scenario = scenarios.find(({ name }) => name === result.name);
+      const maxLongTask = Math.max(0, ...result.longTasks);
+      const maxEvent = Math.max(0, ...result.events);
       if (!(result.lcp > 0 && result.lcp <= scenario.lcpLimit))
         failures.push(
           `${result.name}: LCP ${Math.round(result.lcp)}ms > ${scenario.lcpLimit}ms or unavailable`,

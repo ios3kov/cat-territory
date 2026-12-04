@@ -1,5 +1,6 @@
 import type { CatalogLevel } from './levelCatalog';
 import { analyzePuzzle } from './puzzleEngine';
+import { countRegionSolutions } from './regionSearch';
 import { isMoonRun } from './progression';
 import { storageGet, storageRemove, storageSet } from './storage';
 
@@ -142,42 +143,6 @@ function createSolution(size: number, random: () => number) {
   return search(0) ? solution : null;
 }
 
-function countSolutions(
-  regions: number[][],
-  limit = 2,
-): { count: number; first: number[] | null } {
-  const size = regions.length,
-    all = (1 << size) - 1,
-    placement = Array<number>(size).fill(-1);
-  let count = 0,
-    first: number[] | null = null;
-  const search = (
-    row: number,
-    columns: number,
-    usedRegions: number,
-    previous: number,
-  ) => {
-    if (row === size) {
-      count++;
-      if (!first) first = [...placement];
-      return;
-    }
-    let available =
-      all & ~(columns | previous | (previous << 1) | (previous >>> 1));
-    while (available && count < limit) {
-      const bit = available & -available;
-      available ^= bit;
-      const col = 31 - Math.clz32(bit),
-        region = 1 << regions[row][col];
-      if (usedRegions & region) continue;
-      placement[row] = col;
-      search(row + 1, columns | bit, usedRegions | region, bit);
-    }
-  };
-  search(0, 0, 0, 0);
-  return { count, first };
-}
-
 function regionConnected(
   regions: number[][],
   region: number,
@@ -271,7 +236,7 @@ function expandRegions(
       for (const [r, c] of frontier.slice(0, 14)) {
         if (!regionConnected(regions, finalRegion, [r, c])) continue;
         regions[r][c] = recipient;
-        const result = countSolutions(regions),
+        const result = countRegionSolutions(regions),
           same = Boolean(
             result.first && result.first.every((v, i) => v === solution[i]),
           );

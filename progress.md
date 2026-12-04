@@ -24,7 +24,7 @@ Use the existing Playwright suites and targeted regression cases.
 | F11: vulnerable development tools | Fixed | Full npm audit 15 affected packages → 0; production audit 0; build/lint/typecheck/security and visual smoke |
 | F12: release hardening | Pending | Immutable actions, tested artifact, branch rules |
 | F13: WebKit instability | Fixed | Shared native-touch Clock helper; Chromium 89 pass/10 skip; WebKit 60 pass/6 skip; former failures repeat3 6/6; retries 0 |
-| F14: cold 10×10 generation | Pending | Cold readiness budget and puzzle quality |
+| F14: cold 10×10 generation | Fixed | Exact baseline JSON;9 solver/adaptation cases;6 before/after cold samples;4s DOM budget |
 
 Audit reproductions and baseline logs remain in the sibling `audit-work` directory.
 
@@ -150,3 +150,20 @@ A stable clock reader calculates elapsed time at every save. Victory stops the c
 - Clock virtualizes Date.now and event.timeStamp. These checks verify the game contract with native input, not physical touch timing.
 - The original slider-helper cause was confirmed. The original three-mistakes failure was not reproduced during diagnosis; its regression now passes.
 - Logs: `../fix-work/logs/f13-native-chromium.log`, `f13-webkit-repeat.log`, `f13-chromium-scope.log`, `f13-webkit-scope.log`.
+
+## F14 notes
+
+- Logical analysis builds row, column and region cell lists once per call. Hint consumers do not mutate those lists; no global region-matrix cache exists.
+- The public analyzer uses bitmasks while preserving ascending row/column order, first solution, solution-limit exits and exact searchNodes. Arbitrary region labels and boards larger than31 retain the Set fallback.
+- The generator's private uniqueness search selects the unused region with the fewest available cells. It checks both neighboring rows and restores placement before every limit exit.
+- Candidate budgets, RNG calls, difficulty floors and selection rules remain unchanged. The private first solution is consumed only when uniqueness is established.
+- Complete JSON at indices24/33/43 matches the captured50eb4c5 baseline exactly, including metadata and searchNodes. Nine focused F04/F14 cases passed, including31 real adaptive variants and independent reference-search comparisons.
+- Three cold production-browser samples per index used fresh contexts, empty generated caches and no active pin. Chromium158 and the same local host measured both versions.
+- Index33 before:5726/5688/6009ms; after:1689/1748/1712ms. Median improved from5726ms to1712ms,3.34×.
+- Index43 before:5816/5835/5835ms; after:1527/1615/2085ms. Median improved from5835ms to1615ms,3.61×.
+- These values measure complete-grid DOM availability, excluding the800ms assembly animation. Input can cancel that animation. They do not measure physical-phone performance.
+- `profile:check` now adds three cold samples for each index and requires every gridDomReadyMs result to stay within4000ms. Every original sample exceeds that budget; every optimized sample passes.
+- The three existing rendering/interaction scenarios also passed. Renderer CPU emulation is named explicitly; Worker CPU emulation is not claimed. The seeded10×10 scenario is named `cached-10x10-renderer-6x`.
+- Build, lint, typecheck and scoped formatting passed. The new counter required an explicit nullable return type; the corrected typecheck passed.
+- Before/after JSON and source hashes: `../fix-work/f14/before-cold-results.json`, `after-cold-results.json`, `comparison.json`, `after-profile-results.json`, `optimized-levels.json`.
+- Logs: `../fix-work/logs/f14-solver.log`, `f14-before-cold.log`, `f14-after-cold.log`, `f14-profile-check.log`, `f14-after-build.log`, `f14-lint.log`, `f14-typecheck.log`, `f14-format.log`.

@@ -27,15 +27,31 @@ function context(regions: number[][]) {
     row = (c: number) => Math.floor(c / size),
     col = (c: number) => c % size,
     region = (c: number) => regions[row(c)][col(c)],
-    rows = (r: number) => Array.from({ length: size }, (_, c) => r * size + c),
-    cols = (c: number) => Array.from({ length: size }, (_, r) => r * size + c),
-    regs = (g: number) =>
-      Array.from({ length: count }, (_, c) => c).filter((c) => region(c) === g),
+    rowCells = Array.from({ length: size }, (_, r) =>
+      Array.from({ length: size }, (_, c) => r * size + c),
+    ),
+    colCells = Array.from({ length: size }, (_, c) =>
+      Array.from({ length: size }, (_, r) => r * size + c),
+    ),
+    regionCells = new Map<number, number[]>(),
+    rows = (r: number) => rowCells[r],
+    cols = (c: number) => colCells[c],
+    regs = (g: number) => regionCells.get(g) ?? [],
     conflict = (a: number, b: number) =>
       row(a) === row(b) ||
       col(a) === col(b) ||
       region(a) === region(b) ||
       (Math.abs(row(a) - row(b)) <= 1 && Math.abs(col(a) - col(b)) <= 1);
+  // Keep cell order and cache only within this analysis. The generator mutates
+  // region matrices between calls; hints only read these per-call arrays.
+  for (let cell = 0; cell < count; cell++) {
+    const group = region(cell);
+    // The previous strict-equality filter never matched NaN region labels.
+    if (Number.isNaN(group)) continue;
+    const cells = regionCells.get(group);
+    if (cells) cells.push(cell);
+    else regionCells.set(group, [cell]);
+  }
   return { size, count, row, col, region, rows, cols, regs, conflict };
 }
 type C = ReturnType<typeof context>;
