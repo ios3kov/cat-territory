@@ -23,7 +23,7 @@ Use the existing Playwright suites and targeted regression cases.
 | F10: offline icon URL mismatch | Fixed | Exact icon URLs in precache; offline decoding in Chromium/WebKit; unlisted query rejected |
 | F11: vulnerable development tools | Fixed | Full npm audit 15 affected packages → 0; production audit 0; build/lint/typecheck/security and visual smoke |
 | F12: release hardening | Pending | Immutable actions, tested artifact, branch rules |
-| F13: WebKit instability | Pending | Instrument and verify touch setup |
+| F13: WebKit instability | Fixed | Shared native-touch Clock helper; Chromium 89 pass/10 skip; WebKit 60 pass/6 skip; former failures repeat3 6/6; retries 0 |
 | F14: cold 10×10 generation | Pending | Cold readiness budget and puzzle quality |
 
 Audit reproductions and baseline logs remain in the sibling `audit-work` directory.
@@ -134,3 +134,19 @@ A stable clock reader calculates elapsed time at every save. Victory stops the c
 - A local gate-attempt fixture accepted build attempt 1 under gate attempt 2. Wrangler dry-run used its validated assets without credentials; file hashes remained unchanged.
 - Real GitHub partial-rerun validation remains pending until the updated workflow runs. Main branch protection remains pending GitHub sign-in and the external rule change.
 - Evidence: `../fix-work/logs/f12-*.log`, `dependency-audit-after-f12.json`, `f12-actionlint-result.json` and `f12-artifact/`.
+
+
+## F13 notes
+
+- One shared fixture installs Playwright Clock before navigation. The four affected files no longer duplicate native touch pairs.
+- The helper keeps real touchscreen events and advances application time by 100 ms between taps. Product timing remains 70–240 ms.
+- A fixed Date anchor prevents pauseAt transport races. The helper separates preparatory input, asserts the cat count while paused, and resumes in finally.
+- Removal explicitly expects zero cats. Wrong-cat feedback explicitly expects one transient cat before timers resume.
+- Existing 420/450 ms waits, slider movement checks and Auto X clock controls remain intact. Redundant Clock installation was removed.
+- Five regression cases cover trusted touch events, target cells, 69/70/240/241 ms boundaries, placement, removal, transient feedback and resumed timers.
+- The two originally failing WebKit scenarios passed repeat3 with workers2, trace on and retries0: 6/6.
+- All affected Chromium configurations passed: 89 pass, 10 expected skips. Both WebKit configurations passed: 60 pass, 6 expected skips.
+- Skips retain existing engine/generator restrictions; the new timing cases also skip desktops without touch. No failing test was retried.
+- Clock virtualizes Date.now and event.timeStamp. These checks verify the game contract with native input, not physical touch timing.
+- The original slider-helper cause was confirmed. The original three-mistakes failure was not reproduced during diagnosis; its regression now passes.
+- Logs: `../fix-work/logs/f13-native-chromium.log`, `f13-webkit-repeat.log`, `f13-chromium-scope.log`, `f13-webkit-scope.log`.

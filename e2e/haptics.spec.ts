@@ -1,5 +1,6 @@
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { levelData } from './helpers/generatedLevel';
+import { test, toggleCat } from './helpers/cat';
 
 declare global {
   interface Window {
@@ -45,15 +46,7 @@ test('cat placement, hint and undo keep their haptic wiring', async ({
   isMobile,
 }) => {
   const { solutionCells } = levelData(0);
-  const catCell = page.locator(`[data-cell-index="${solutionCells[0]}"]`);
-  if (isMobile) {
-    const bounds = (await catCell.boundingBox())!;
-    const x = bounds.x + bounds.width / 2,
-      y = bounds.y + bounds.height / 2;
-    await page.touchscreen.tap(x, y);
-    await page.waitForTimeout(100);
-    await page.touchscreen.tap(x, y);
-  } else await catCell.click({ button: 'right' });
+  await toggleCat(page, solutionCells[0], isMobile);
   await page.waitForTimeout(50);
   await page.getByRole('button', { name: 'Hint', exact: true }).click();
   await page.getByRole('button', { name: 'Close hint' }).click();
