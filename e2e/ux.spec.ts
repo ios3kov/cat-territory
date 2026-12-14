@@ -92,6 +92,11 @@ test('Hint is visually neutral until the idle timer actually expires', async ({
   await expect(hint).not.toHaveClass(/hint-attention/);
   await page.locator('[data-cell-index="9"]').click();
   await expect(hint).not.toHaveClass(/hint-attention/);
+  await page.clock.runFor(300);
+  await expect(page.locator('[data-cell-index="9"]')).toHaveAttribute(
+    'aria-label',
+    /marked X/,
+  );
   await page.clock.fastForward(45001);
   await expect(hint).toHaveClass(/hint-attention/);
   await hint.click();

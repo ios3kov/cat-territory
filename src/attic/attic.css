@@ -165,7 +165,6 @@ body:after {
   filter: drop-shadow(0 6px 6px #00161169);
   z-index: -1;
 }
-.eyebrow,
 .game-card .topbar p.eyebrow {
   font:
     900 clamp(11px, 3cqw, 14px)/1.3 Nunito,
@@ -178,7 +177,7 @@ body:after {
   gap: 10px;
   align-items: center;
 }
-.eyebrow:after {
+.game-card .eyebrow:after {
   content: '';
   width: 29px;
   height: 1px;
@@ -310,7 +309,7 @@ html .game-card .board-stage {
   max-width: none;
   max-height: none;
 
-  filter: drop-shadow(0 1px 1px #40200686) drop-shadow(0 2px 2px #521a0336);
+  filter: drop-shadow(0 1.5px 1.5px #40200695);
   transform: translateY(-1%);
 }
 .board .live-cat {
@@ -1231,5 +1230,55 @@ html {
   .meta-row {
     margin-top: 4px;
     margin-bottom: 8px;
+  }
+}
+
+.modal-heading .eyebrow {
+  color: #804b3a;
+}
+
+/* Keep the mobile controls reachable if the phone rotates mid-game. */
+@media (orientation: landscape) and (max-height: 515px) and (min-width: 510px) {
+  .app-shell .game-card {
+    width: min(100%, 820px);
+    display: grid;
+    grid-template-columns:
+      minmax(0, min(49%, var(--screen-space) - 28px))
+      minmax(0, 1fr);
+    grid-template-rows: auto auto auto;
+    column-gap: 14px;
+    align-items: center;
+    --pad: 7px;
+    --inner-radius: 7px;
+  }
+  .game-card .topbar,
+  .game-card .meta-row,
+  .game-card .context-slot {
+    container-type: inline-size;
+    grid-column: 2;
+    align-self: center;
+  }
+  .game-card .topbar {
+    grid-row: 1;
+  }
+  .game-card .meta-row {
+    grid-row: 2;
+  }
+  .game-card .context-slot {
+    grid-row: 3;
+  }
+  html .game-card .board-stage {
+    grid-column: 1;
+    grid-row: 1 / 4;
+    container-type: inline-size;
+  }
+  .game-card .brand {
+    font-size: clamp(14px, 5.3cqw, 19px);
+  }
+  .game-card .brand svg {
+    width: 16px;
+  }
+  .game-card .title-stack {
+    height: clamp(68px, 29cqw, 110px);
   }
 }

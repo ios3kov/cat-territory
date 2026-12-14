@@ -249,7 +249,9 @@ test('F06 victory freezes one fresh time for scoring, records, adaptation and te
       ),
     )
     .toBe(1);
-  await page.locator('[data-cell-index="0"]').press('Space');
+  // Pinning the next puzzle precedes the UI handoff. Target only the active grid.
+  await expect(page.getByRole('grid')).toHaveAccessibleName(/^Puzzle level 2,/);
+  await page.getByRole('gridcell').first().press('Space');
   const next = await page.evaluate(() => {
     window.dispatchEvent(new Event('cat-territory:before-update'));
     const pin = JSON.parse(

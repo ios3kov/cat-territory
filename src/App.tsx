@@ -571,6 +571,7 @@ function App() {
                   ready={game.won && game.completionReady}
                   onNext={advanceLevel}
                   onProgress={setBoardTransitionProgress}
+                  onCatchUp={() => room.current?.catchUp()}
                   onConfirmed={() => room.current?.playArrivals()}
                 />
               )}

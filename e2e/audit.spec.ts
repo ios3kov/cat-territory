@@ -49,7 +49,9 @@ test('hint on an untouched board is persisted and restartable', async ({
       }, levelOne.sessionKey),
     )
     .toBe(true);
-  await expect(page.getByRole('region', { name: 'Think here' })).toBeVisible();
+  await expect(
+    page.getByRole('region', { name: 'Hint', exact: true }),
+  ).toBeVisible();
   await page.reload();
   await expect(page.getByRole('grid')).toBeVisible();
   await page.getByRole('button', { name: 'Restart', exact: true }).click();

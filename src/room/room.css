@@ -61,7 +61,19 @@
     --roll-state: paused;
     visibility: visible;
   }
-  .board-transition-old-layer:has(.board-wrap.unrolling) {
+  /* The opening roll moves only the cover. Even the first tap lands on
+     the actual cell, including while the browser is preparing its first frame. */
+  .field-cover {
+    position: absolute;
+    inset: 0;
+    z-index: 6;
+    pointer-events: none;
+  }
+  .field-cover::after {
+    content: '';
+    position: absolute;
+    inset: 100% 0 -100%;
+    z-index: -1;
     background:
       linear-gradient(135deg, #e7aa66f5, #cd8841e8 53%, #b8672be8),
       repeating-linear-gradient(
@@ -80,26 +92,27 @@
   .board-stage[data-room-ready] .board-transition-new-layer {
     overflow: hidden;
   }
-  .board-wrap.unrolling,
+  .board-stage[data-room-ready] .board-transition-new-layer .board-wrap {
+    overflow: hidden;
+  }
+  .field-cover,
   .board-stage[data-room-ready] .board-transition-new-layer .board-wrap {
     --roll-time: 680ms;
     --roll-ease: cubic-bezier(0.35, 0.1, 0.32, 1);
     will-change: transform;
-    overflow: hidden;
     animation: field-roll var(--roll-time) var(--roll-ease) both
       var(--roll-state, running);
   }
-  :is(
-      .board-wrap.unrolling,
-      .board-stage[data-room-ready] .board-transition-new-layer .board-wrap
-    )
+  .board-stage[data-room-ready]
+    .board-transition-new-layer
+    .board-wrap
     > .board {
     animation: field-hold var(--roll-time) var(--roll-ease) both
       var(--roll-state, running);
     will-change: transform;
   }
   :is(
-      .board-wrap.unrolling,
+      .field-cover,
       .board-stage[data-room-ready] .board-transition-new-layer .board-wrap
     )
     > .field-curl {
@@ -150,7 +163,7 @@
     background: linear-gradient(to bottom, transparent, #fff3be7d, transparent);
     animation: curl-glow var(--roll-time) ease both var(--roll-state, running);
   }
-  .board-wrap.unrolling,
+  .field-cover,
   .board-stage[data-room-ready] .board-transition-new-layer .board-wrap {
     box-shadow:
       0 6px 13px #33110ab0,
@@ -190,7 +203,7 @@
 }
 @keyframes field-roll {
   from {
-    transform: translate3d(0, -99.8%, 0);
+    transform: translate3d(0, -100%, 0);
   }
   to {
     transform: translate3d(0, 0, 0);
@@ -198,7 +211,7 @@
 }
 @keyframes field-hold {
   from {
-    transform: translate3d(0, 99.8%, 0);
+    transform: translate3d(0, 100%, 0);
   }
   to {
     transform: translate3d(0, 0, 0);

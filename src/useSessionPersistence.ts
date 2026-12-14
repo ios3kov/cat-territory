@@ -4,6 +4,7 @@ import { saveLevelSession } from './session';
 import { BEFORE_UPDATE_EVENT } from './serviceWorkerUpdates';
 import { BEFORE_GAME_RELEASE_EVENT, hasGameOwnership } from './gameOwnership';
 type Snapshot = {
+  finishInput: () => void;
   levelId: string;
   level: Level;
   board: CellState[];
@@ -21,6 +22,9 @@ export function useSessionPersistence(snapshot: Snapshot) {
     timer = useRef<number | null>(null);
   latest.current = snapshot;
   const flush = useCallback((event?: Event) => {
+    // A completed tap may still be waiting for its double-tap deadline.
+    // Only settle it on a real handoff, never on a routine autosave.
+    if (event) latest.current.finishInput();
     const c = latest.current;
     if (c.persist && hasGameOwnership()) {
       const saved = saveLevelSession(
@@ -71,8 +75,8 @@ export function useSessionPersistence(snapshot: Snapshot) {
     }
   }, [snapshot.persist]);
   useEffect(() => {
-    const visibility = () => {
-      if (document.visibilityState === 'hidden') flush();
+    const visibility = (event: Event) => {
+      if (document.visibilityState === 'hidden') flush(event);
     };
     window.addEventListener('pagehide', flush);
     window.addEventListener(BEFORE_UPDATE_EVENT, flush);

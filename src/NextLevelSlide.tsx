@@ -14,6 +14,7 @@ type Props = {
   ready: boolean;
   onNext: () => Promise<void>;
   onProgress?: (progress: number, inFrame: boolean) => void;
+  onCatchUp?: () => Promise<void> | undefined;
   onConfirmed?: () => Promise<void> | undefined;
 };
 type Phase =
@@ -79,6 +80,7 @@ export function NextLevelSlide({
   ready,
   onNext,
   onProgress,
+  onCatchUp,
   onConfirmed,
 }: Props) {
   const track = useRef<HTMLDivElement>(null),
@@ -270,6 +272,10 @@ export function NextLevelSlide({
     submitting.current = true;
     focusAfterArrival.current = transferFocus;
     try {
+      // Finish any trailing tile turns from a fast flick before moving
+      // the ball and the room together through the final few percent.
+      if (!playbackMs) await onCatchUp?.();
+      if (!mounted.current) return;
       setPhase('settling');
       await settleAtEnd(playbackMs);
       if (!mounted.current) return;

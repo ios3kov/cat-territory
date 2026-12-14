@@ -353,9 +353,13 @@ test('the slider controls the room, then releasing it starts the cats', async ({
       String(Math.round(100 * f)),
     );
     await checkGeometry();
-    await expect(
-      page.locator('.board-transition-new-layer .cell').first(),
-    ).toHaveCSS('opacity', '0');
+    // The next field is prepainted, then held fully above its clipping edge.
+    const layer = page.locator('.board-transition-new-layer');
+    await expect(layer).toHaveCSS('overflow', 'hidden');
+    const clip = (await layer.boundingBox())!;
+    const sheet = (await layer.locator('.board-wrap').boundingBox())!;
+    expect(sheet.y + sheet.height).toBeLessThanOrEqual(clip.y + 0.5);
+    await expect(layer).toHaveAttribute('aria-hidden', 'true');
   };
   await page.mouse.move(x, y);
   await page.mouse.down();

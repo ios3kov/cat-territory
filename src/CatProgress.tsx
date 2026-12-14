@@ -13,7 +13,11 @@ function Paw({ color, side }: PawProps) {
     <svg
       className={`paw-progress-icon paw-${side} ${color ? 'filled' : ''}`.trim()}
       viewBox="0 0 20 20"
-      style={color ? { color } : undefined}
+      style={
+        color
+          ? { color: `color-mix(in srgb, ${color}, #ffa456 11%)` }
+          : undefined
+      }
       aria-hidden="true"
       focusable="false"
     >

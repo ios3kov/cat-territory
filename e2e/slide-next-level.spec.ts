@@ -4,6 +4,10 @@ import { duration as roomDuration } from '../src/room/jumps';
 import { continueFromRoom, slideToNext } from './helpers/slide';
 import { test, toggleCat } from './helpers/cat';
 
+// These end-to-end cases now include the real room reveal, the cat arrivals
+// and a separate handoff. Keep individual interaction deadlines unchanged.
+test.describe.configure({ timeout: 60000 });
+
 const slider = (page: Page) => page.locator('.slide-handle');
 const track = (page: Page) => page.getByTestId('next-level-slide');
 
@@ -154,8 +158,11 @@ test('keyboard and assistive users can continue without changing the drag contra
 
 // Retain the published diagonal transition when the room art cannot decode.
 async function withoutRoomArt(page: Page) {
+  // Vite also imports the image URL as a JS module. Fail only the image.
   await page.route(/\/living(?:-[^/]+)?\.avif(?:\?.*)?$/, (route) =>
-    route.fulfill({ contentType: 'image/avif', body: 'invalid AVIF' }),
+    route.request().resourceType() === 'image'
+      ? route.fulfill({ contentType: 'image/avif', body: 'invalid AVIF' })
+      : route.continue(),
   );
 }
 test('without room art the slider keeps both boards aligned with an 8% scrub gap and no post-slide redraw', async ({

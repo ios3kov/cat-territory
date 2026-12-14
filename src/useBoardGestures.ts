@@ -413,6 +413,9 @@ export function useBoardGestures({
   };
   return {
     handleTap,
+    finishPendingMark: () => {
+      if (!dragRef.current) flushPendingTap();
+    },
     keyboardMark,
     toggleCat,
     pointerDown,

@@ -51,6 +51,7 @@ export function queueRoom() {
 export type RoomControl = {
   seek: (progress: number, inFrame: boolean) => void;
   ready: () => boolean;
+  catchUp: () => Promise<void> | undefined;
   playArrivals: () => Promise<void>;
 };
 type Props = {
@@ -75,6 +76,7 @@ export function RoomReveal({ board, level, levelIndex, control }: Props) {
       target = 0,
       lastFrame = 0;
     let lockedAt: number | null = null;
+    let caughtUp: (() => void) | undefined;
     let finish: (() => void) | undefined;
     let observer: ResizeObserver | undefined;
     let paint: ReturnType<typeof createPainter> | undefined;
@@ -108,6 +110,8 @@ export function RoomReveal({ board, level, levelIndex, control }: Props) {
       if (progress !== target || (lockedAt !== null && time < duration))
         frame = requestAnimationFrame(render);
       else {
+        caughtUp?.();
+        caughtUp = undefined;
         finish?.();
         finish = undefined;
       }
@@ -127,12 +131,20 @@ export function RoomReveal({ board, level, levelIndex, control }: Props) {
         }
         // The slider already runs on the frame clock during playback.
         // Only pointer events need to be coalesced into the next frame.
-        if (inFrame && paint && target - progress <= 0.046) {
+        if (inFrame && paint) {
           if (frame) cancelAnimationFrame(frame);
+          progress = target;
           render();
         } else schedule();
       },
       ready: () => !!paint,
+      catchUp() {
+        if (!paint || progress === target) return;
+        return new Promise<void>((resolve) => {
+          caughtUp = resolve;
+          schedule();
+        });
+      },
       playArrivals() {
         if (!paint || target !== 1 || lockedAt !== null)
           return Promise.resolve();
@@ -178,6 +190,7 @@ export function RoomReveal({ board, level, levelIndex, control }: Props) {
     return () => {
       turns?.clear();
       disposed = true;
+      caughtUp?.();
       finish?.();
       control.current = null;
       cancelAnimationFrame(frame);

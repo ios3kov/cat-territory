@@ -233,11 +233,11 @@ function GameBoardView({
     // starting the clock, even when the very first paint is expensive.
     const wrap = wrapRef.current!;
     wrap.dataset.priming = '';
-    let timer = 0;
+    // A suspended frame clock must never strand the input behind a cover.
+    const timer = window.setTimeout(() => setAssembling(false), 950);
     let frame = requestAnimationFrame(() => {
       frame = requestAnimationFrame(() => {
         delete wrap.dataset.priming;
-        timer = window.setTimeout(() => setAssembling(false), 820);
       });
     });
     return () => {
@@ -263,8 +263,7 @@ function GameBoardView({
       className={classes('board-wrap', assembling && 'unrolling')}
       style={rollColors}
       onAnimationEnd={(e) => {
-        if (e.target === e.currentTarget && e.animationName === 'field-roll')
-          setAssembling(false);
+        if (e.animationName === 'field-roll') setAssembling(false);
       }}
     >
       <div
@@ -289,6 +288,7 @@ function GameBoardView({
           gridTemplateColumns: `repeat(${size}, 1fr)`,
           gridTemplateRows: `repeat(${size}, 1fr)`,
         }}
+        onFocusCapture={() => setAssembling(false)}
         onPointerDownCapture={() => setAssembling(false)}
         onKeyDownCapture={() => setAssembling(false)}
         onPointerMove={(e) => onPointerMove(e.clientX, e.clientY)}
@@ -477,7 +477,12 @@ function GameBoardView({
           board={board}
         />
       )}
-      {(assembling || transitionRole === 'new') && (
+      {assembling && (
+        <div className="field-cover" aria-hidden="true">
+          <div className="field-curl" />
+        </div>
+      )}
+      {transitionRole === 'new' && (
         <div className="field-curl" aria-hidden="true" />
       )}
     </div>
