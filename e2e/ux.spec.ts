@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { levelData } from './helpers/generatedLevel';
+import { levelData, smartMarkCells } from './helpers/generatedLevel';
 
 const levelOne = levelData(0);
 
@@ -43,6 +43,8 @@ test('two-step introduction teaches marks and cats then clears itself', async ({
 test('introduction can be skipped and hints show clue and move without changing board', async ({
   page,
 }, testInfo) => {
+  // This case also captures a screenshot between the two hint interactions.
+  test.setTimeout(60000);
   await seedGeneratedLevel(page);
   await page.goto('/');
   await page.getByRole('button', { name: 'Skip introduction' }).click();
@@ -53,7 +55,9 @@ test('introduction can be skipped and hints show clue and move without changing 
   await expect(
     page.locator(`[data-cell-index="${firstCat}"] .cat-face`),
   ).toHaveCount(1);
-  await page.waitForTimeout(450);
+  await expect(page.locator('.board .mark-x')).toHaveCount(
+    smartMarkCells(0, [firstCat]).length,
+  );
   const before = await page
     .locator('[role=gridcell]')
     .evaluateAll((c) => c.map((x) => x.getAttribute('aria-label')));

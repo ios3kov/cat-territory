@@ -123,6 +123,8 @@ test('reload preserves the backfill and its Undo without replay; future cats res
   page,
   isMobile,
 }) => {
+  // Allow for three complete reloads. The individual checks keep their deadlines.
+  test.setTimeout(60000);
   await start(page);
   await placeCat(page, FIRST_TWO[0], isMobile);
   await placeCat(page, FIRST_TWO[1], isMobile);
@@ -144,12 +146,16 @@ test('reload preserves the backfill and its Undo without replay; future cats res
   await expect(toggle(page)).toHaveAttribute('aria-pressed', 'true');
   await page.waitForTimeout(600);
   expect(await readBoard(page)).toEqual(before);
-  await placeCat(page, CATS[2], isMobile);
-  const marks = await markedCells(page);
+  await toggleCat(page, CATS[2], isMobile);
+  // Undo removed the first two cats' marks. Only the third cat paints
+  // this wave. Verify every position before toggling the setting.
+  const marks = smartMarkCells(0, [CATS[2]]);
   expect(marks.length).toBeGreaterThan(0);
+  await expect.poll(() => markedCells(page)).toEqual(marks);
   await toggle(page).click();
   expect(await markedCells(page)).toEqual(marks);
   await placeCat(page, CATS[3], isMobile);
+  await expect(page.locator('.board .cat-face')).toHaveCount(4);
   expect(await markedCells(page)).toEqual(marks);
 });
 
