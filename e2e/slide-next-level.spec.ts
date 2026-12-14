@@ -147,7 +147,15 @@ test('keyboard and assistive users can continue without changing the drag contra
   await expect(fallback).toBeFocused();
   await page.keyboard.press('Enter');
   const next = page.getByRole('button', { name: 'Next level', exact: true });
-  await expect(next).toBeFocused({ timeout: roomDuration + 2000 });
+  // The action is mounted only after the last landing. Check the two
+  // animation stages separately from focus transfer, on the real frame clock.
+  await expect(track(page)).toHaveAttribute(
+    'data-state',
+    /^(confirmed|resting)$/,
+  );
+  await expect(track(page)).toHaveAttribute('data-state', 'resting');
+  await expect(next).toBeVisible();
+  await expect(next).toBeFocused();
   await next.press('Enter');
   await expect(page.getByRole('grid')).toHaveAttribute(
     'aria-label',
