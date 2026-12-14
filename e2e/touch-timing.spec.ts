@@ -156,3 +156,36 @@ test('native helper checks placement, removal and transient mistakes before resu
   const mouse = samples.findLast((sample) => sample.pointerType === 'mouse')!;
   expect(touches[4].time - mouse.time).toBeGreaterThanOrEqual(300);
 });
+
+test('an update saves a released single tap once even before the double-tap deadline', async ({
+  page,
+}) => {
+  const index = data.wrongCell;
+  const cell = page.getByRole('gridcell').nth(index);
+  const now = await page.evaluate(() => Date.now());
+  await page.clock.setFixedTime(now);
+  await page.clock.pauseAt(now);
+  await page.clock.setSystemTime(now);
+  await cell.tap();
+  await page.clock.runFor(100);
+  await expect(cell).toHaveAttribute('aria-label', /empty/);
+  const read = () =>
+    page.evaluate((key) => {
+      window.dispatchEvent(
+        new Event('cat-territory:before-update', { cancelable: true }),
+      );
+      const raw = localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : null;
+    }, data.sessionKey);
+  const saved = await read();
+  expect(saved?.board[index]).toBe(1);
+  expect(saved.history).toHaveLength(1);
+  await page.clock.runFor(600);
+  await expect(cell).toHaveAttribute('aria-label', /marked X/);
+  expect((await read()).history).toEqual(saved.history);
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(cell).toHaveAttribute('aria-label', /empty/);
+  await expect(
+    page.getByRole('button', { name: 'Undo', exact: true }),
+  ).toBeDisabled();
+});
