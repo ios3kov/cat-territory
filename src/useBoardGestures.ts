@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import {
   DOUBLE_TAP_MS,
@@ -78,7 +78,7 @@ export function useBoardGestures({
     if (tap) window.clearTimeout(tap.timer);
     lastTap.current = null;
   };
-  useEffect(() => {
+  useLayoutEffect(() => {
     boardRef.current = board;
   }, [board]);
   const clearSmartMarkTimers = () => {
