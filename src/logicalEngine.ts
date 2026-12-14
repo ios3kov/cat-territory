@@ -93,8 +93,8 @@ function single(c: C, s: State): LogicalHint | null {
         cell: x[0],
         highlight: cells,
         focus: cells,
-        prompt: `Row ${r + 1} has only one open possibility.`,
-        reason: `Row ${r + 1} has only one possible cell left for its cat.`,
+        prompt: `Only one spot works in row ${r + 1}.`,
+        reason: `Only column ${c.col(x[0]) + 1} fits in row ${r + 1}.`,
         technique: 'single',
       };
   }
@@ -108,8 +108,8 @@ function single(c: C, s: State): LogicalHint | null {
         cell: x[0],
         highlight: cells,
         focus: cells,
-        prompt: `Column ${k + 1} has only one open possibility.`,
-        reason: `Column ${k + 1} has only one possible cell left for its cat.`,
+        prompt: `Only one spot works in column ${k + 1}.`,
+        reason: `Only row ${c.row(x[0]) + 1} fits in column ${k + 1}.`,
         technique: 'single',
       };
   }
@@ -123,8 +123,8 @@ function single(c: C, s: State): LogicalHint | null {
         cell: x[0],
         highlight: cells,
         focus: cells,
-        prompt: 'This territory has only one open possibility.',
-        reason: 'This territory has only one possible cell left for its cat.',
+        prompt: 'Only one spot works in this area.',
+        reason: `Only row ${c.row(x[0]) + 1}, column ${c.col(x[0]) + 1} fits in this area.`,
         technique: 'single',
       };
   }
@@ -149,8 +149,8 @@ function intersection(c: C, s: State): LogicalHint | null {
           highlight: [...source, ...targets],
           focus: source,
           eliminate: targets,
-          prompt: `Every candidate in this territory sits in row ${r + 1}.`,
-          reason: `This territory can place its cat only in row ${r + 1}, so other cells in that row are impossible.`,
+          prompt: `This area needs its cat in row ${r + 1}.`,
+          reason: `Row ${r + 1} needs its cat here. Rule out other colors in this row.`,
           technique: 'intersection',
         };
     }
@@ -167,8 +167,8 @@ function intersection(c: C, s: State): LogicalHint | null {
           highlight: [...source, ...targets],
           focus: source,
           eliminate: targets,
-          prompt: `Every candidate in this territory sits in column ${k + 1}.`,
-          reason: `This territory can place its cat only in column ${k + 1}, so other cells in that column are impossible.`,
+          prompt: `This area needs its cat in column ${k + 1}.`,
+          reason: `Column ${k + 1} needs its cat here. Rule out other colors in this column.`,
           technique: 'intersection',
         };
     }
@@ -191,8 +191,8 @@ function intersection(c: C, s: State): LogicalHint | null {
           highlight: [...source, ...targets],
           focus: source,
           eliminate: targets,
-          prompt: `Row ${r + 1} can place its cat only inside this territory.`,
-          reason: `Row ${r + 1} can place its cat only in this territory, so the other cells of that territory are impossible.`,
+          prompt: `Row ${r + 1} needs a cat in this area.`,
+          reason: `This color needs row ${r + 1}. Rule out its other rows.`,
           technique: 'intersection',
         };
     }
@@ -215,8 +215,8 @@ function intersection(c: C, s: State): LogicalHint | null {
           highlight: [...source, ...targets],
           focus: source,
           eliminate: targets,
-          prompt: `Column ${k + 1} can place its cat only inside this territory.`,
-          reason: `Column ${k + 1} can place its cat only in this territory, so the other cells of that territory are impossible.`,
+          prompt: `Column ${k + 1} needs a cat in this area.`,
+          reason: `This color needs column ${k + 1}. Rule out its other columns.`,
           technique: 'intersection',
         };
     }
@@ -267,12 +267,10 @@ function contradiction(c: C, s: State): LogicalHint | null {
         kind: 'eliminate',
         cell,
         highlight: [cell],
-        focus: c.rows(c.row(cell)),
+        focus: [cell],
         eliminate: [cell],
-        prompt:
-          'Test the highlighted candidate: placing a cat there breaks the puzzle.',
-        reason:
-          'A cat here would leave no valid solution, so this cell can be marked X.',
+        prompt: 'Could a cat go in this spot?',
+        reason: 'A cat here makes the puzzle impossible.',
         technique: 'contradiction',
       };
   return null;
@@ -286,6 +284,43 @@ function apply(c: C, s: State, h: LogicalHint) {
   } else if (h.kind === 'eliminate')
     for (const x of h.eliminate ?? [h.cell]) s.candidates.delete(x);
 }
+// Prefer an exclusion the player can verify by eye to a search proof.
+// Keep hint ordering separate from difficulty scoring and level generation.
+function blockedGroup(c: C, s: State): LogicalHint | null {
+  for (let i = 0; i < c.size; i++) {
+    const groups = [
+      [c.rows(i), 'row ' + (i + 1)],
+      [c.cols(i), 'column ' + (i + 1)],
+      [c.regs(i), 'this area'],
+    ] as const;
+    for (const [cells, name] of groups) {
+      if (hasCat(cells, s.cats)) continue;
+      const focus = candidates(cells, s.candidates);
+      if (focus.length < 2) continue;
+      const eliminate = [...s.candidates].filter(
+        (target) =>
+          !s.cats.has(target) &&
+          !focus.includes(target) &&
+          focus.every((source) => c.conflict(source, target)),
+      );
+      if (eliminate.length)
+        return {
+          kind: 'eliminate',
+          cell: eliminate[0],
+          focus,
+          eliminate,
+          highlight: [...focus, ...eliminate],
+          prompt: 'Which spot would block ' + name + '?',
+          reason:
+            eliminate.length === 1
+              ? 'A cat here blocks every spot in ' + name + '.'
+              : 'Each marked spot would block ' + name + '.',
+          technique: 'intersection',
+        };
+    }
+  }
+  return null;
+}
 function userHint(c: C, board: BoardCell[]): LogicalHint | null {
   const visible = state(c, board, false);
   if (!visible) return null;
@@ -293,6 +328,7 @@ function userHint(c: C, board: BoardCell[]): LogicalHint | null {
     const next =
       single(c, visible) ??
       intersection(c, visible) ??
+      blockedGroup(c, visible) ??
       contradiction(c, visible);
     if (!next) return null;
     if (next.kind === 'place') {
@@ -317,9 +353,13 @@ function userHint(c: C, board: BoardCell[]): LogicalHint | null {
     if (remaining.length)
       return {
         ...next,
+        focus: next.focus?.filter((id) => board[id] !== 1),
         cell: remaining[0],
         eliminate: remaining,
-        highlight: [...(next.focus ?? []), ...remaining],
+        highlight: [
+          ...(next.focus ?? []).filter((id) => board[id] !== 1),
+          ...remaining,
+        ],
       };
     apply(c, visible, next);
   }
@@ -333,23 +373,27 @@ function repair(c: C, b: BoardCell[]): LogicalHint | null {
   const moves = Array.from({ length: c.count }, (_, x) => x).filter(
       (x) => b[x] !== 0,
     ),
-    bad = moves.filter((x) => {
+    bad = moves.find((x) => {
       const one = Array(c.count).fill(0) as BoardCell[];
       one[x] = b[x];
       return !boardSolvable(c, one);
     });
-  if (bad.length)
+  if (bad !== undefined) {
+    const crossed = b[bad] === 1;
     return {
       kind: 'repair',
-      cell: bad[0],
-      highlight: bad,
-      focus: bad,
-      prompt:
-        'One or more highlighted moves cannot belong to any valid solution.',
-      reason:
-        'These highlighted moves cannot appear in any valid solution. Reconsider them.',
+      cell: bad,
+      highlight: [bad],
+      focus: c.rows(c.row(bad)),
+      prompt: crossed
+        ? 'An X in this row hides a cat.'
+        : 'Check the cat in this row.',
+      reason: crossed
+        ? 'A cat needs this spot. Clear the X.'
+        : 'No solution uses a cat here. Remove it.',
       technique: 'repair',
     };
+  }
   for (const cell of moves) {
     const without = [...b] as BoardCell[];
     without[cell] = 0;
@@ -359,9 +403,8 @@ function repair(c: C, b: BoardCell[]): LogicalHint | null {
         cell,
         highlight: [cell],
         focus: [cell],
-        prompt: 'The highlighted move is blocking every remaining valid path.',
-        reason:
-          'Removing this move restores a valid path. Reconsider it before continuing.',
+        prompt: 'These marks cannot all be right.',
+        reason: 'Clear this spot to reopen a solution.',
         technique: 'repair',
       };
   }

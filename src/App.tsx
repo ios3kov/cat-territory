@@ -2,10 +2,10 @@ import { NextLevelSlide } from './NextLevelSlide';
 import { ScoreResult } from './ScoreResult';
 import { LoadingTerritory } from './LoadingTerritory';
 import {
+  Cat,
   CircleHelp,
   Lightbulb,
   RotateCcw,
-  Sparkles,
   Trophy,
   Undo2,
   Volume2,
@@ -28,6 +28,7 @@ import { readAutoMarksEnabled, writeAutoMarksEnabled } from './autoMarks';
 import { CatProgress } from './CatProgress';
 import { ContextPanel } from './ContextPanel';
 import { GameBoard } from './GameBoard';
+import type { RoomControl } from './room/RoomReveal';
 import { haptic } from './haptics';
 import { MistakeIndicator } from './MistakeIndicator';
 import { getProgressionMeta } from './progression';
@@ -190,31 +191,43 @@ function App() {
       : game.hintInfo.prompt
     : '';
   const hintTitle = !game.hintRevealed
-    ? 'Think here'
+    ? 'Hint'
     : game.hintInfo?.kind === 'place'
-      ? 'Place cat'
+      ? 'Place a cat'
       : game.hintInfo?.kind === 'eliminate'
-        ? 'Mark X'
+        ? (game.hintInfo.eliminate?.length ?? 0) > 1
+          ? 'Mark the crosses'
+          : 'Mark an X'
         : 'Check this';
   const achievementNotice = game.achievementToast;
   const previewLevel =
     game.won && game.completionReady ? peekLevel(game.levelIndex + 1) : null;
-  const transitionPreview = previewLevel
-    ? {
-        level: previewLevel,
-        board: createInitialBoard(previewLevel),
-      }
-    : null;
+  const transitionPreview = useMemo(
+    () =>
+      previewLevel
+        ? {
+            level: previewLevel,
+            board: createInitialBoard(previewLevel),
+          }
+        : null,
+    [previewLevel],
+  );
   const boardStageRef = useRef<HTMLDivElement>(null);
+  const room = useRef<RoomControl | null>(null);
   const transitionPreviewReady = Boolean(transitionPreview);
   useLayoutEffect(() => {
+    boardStageRef.current?.removeAttribute('data-room-exit');
     boardStageRef.current?.style.setProperty(
       '--level-transition-progress',
       '0',
     );
   }, [game.levelIndex]);
   const setBoardTransitionProgress = useCallback(
-    (progress: number) => {
+    (progress: number, inFrame: boolean) => {
+      room.current?.seek(progress, inFrame);
+      // The native board-to-board transition is only a fallback. Updating its
+      // inherited property during the reveal restyles two entire puzzles.
+      if (room.current?.ready()) return;
       boardStageRef.current?.style.setProperty(
         '--level-transition-progress',
         transitionPreviewReady ? String(progress) : '0',
@@ -226,10 +239,32 @@ function App() {
   const nextLevel = game.nextLevel;
   const advanceLevel = useCallback(async () => {
     const target = currentLevelIndex + 1;
+    const stage = boardStageRef.current;
+    if (
+      stage &&
+      transitionPreviewReady &&
+      room.current?.ready() &&
+      !matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
+      const reel = stage.querySelector<HTMLElement>(
+        '.board-transition-new-layer .board-wrap',
+      );
+      stage.setAttribute('data-room-exit', '');
+      // Commit only after the real next field completely covers the room.
+      // If motion is turned off mid-roll the browser cancels the animation.
+      const motion = reel
+        ?.getAnimations()
+        .find(
+          (a) => a instanceof CSSAnimation && a.animationName === 'field-roll',
+        );
+      if (motion) await motion.finished.catch(() => undefined);
+      if (boardStageRef.current !== stage) return;
+    }
     setHandoffLevelIndex(transitionPreviewReady ? target : null);
     try {
       await nextLevel();
     } catch (error) {
+      stage?.removeAttribute('data-room-exit');
       setHandoffLevelIndex(null);
       throw error;
     }
@@ -248,10 +283,25 @@ function App() {
         aria-hidden={blocking || undefined}
       >
         <header className="topbar">
+          <div className="brand">
+            <Cat aria-hidden size={23} />
+            Where Cats Nap
+          </div>
           <div className="title-stack">
-            <p className="eyebrow">CAT TERRITORY</p>
+            <div aria-hidden className="hero" />
+            <p className="eyebrow">Level {game.levelIndex + 1}</p>
             <div className="title-line">
-              <h1>{game.level.name}</h1>
+              <h1
+                className={
+                  game.level.name.length > 14
+                    ? 'long'
+                    : game.level.name.length > 10
+                      ? 'medium'
+                      : ''
+                }
+              >
+                {game.level.name}
+              </h1>
               {progression.special && (
                 <span
                   className={`difficulty-badge difficulty-${game.level.difficulty.toLowerCase()}`}
@@ -312,11 +362,9 @@ function App() {
         </header>
         <div className="meta-row">
           <div className="cat-progress-group">
-            {game.levelIndex === 0 && coachStep !== 'done' && (
-              <span className="cat-progress-label">
-                Cats {game.catCount}/{game.level.size}
-              </span>
-            )}
+            <span className="tally" aria-hidden="true">
+              {game.catCount} <span>/ {game.level.size}</span>
+            </span>
             <CatProgress board={game.board} level={game.level} />
           </div>
           <MistakeIndicator count={game.mistakes} />
@@ -326,7 +374,10 @@ function App() {
           className="board-stage"
           style={{ '--level-transition-progress': 0 } as CSSProperties}
         >
-          <div className="board-transition-layer board-transition-old-layer">
+          <div
+            key={game.level.id}
+            className="board-transition-layer board-transition-old-layer"
+          >
             <GameBoard
               board={game.board}
               level={game.level}
@@ -346,6 +397,7 @@ function App() {
               coachCell={coachCell === -1 ? undefined : coachCell}
               coachLabel={coachLabel}
               celebrateCats={game.won}
+              roomControl={room}
               skipAssembly={handoffLevelIndex === game.levelIndex}
               transitionRole={
                 game.won && game.completionReady ? 'old' : undefined
@@ -361,6 +413,7 @@ function App() {
           </div>
           {transitionPreview && (
             <div
+              key={transitionPreview.level.id}
               className="board-transition-layer board-transition-new-layer"
               aria-hidden="true"
               inert
@@ -370,6 +423,7 @@ function App() {
                 level={transitionPreview.level}
                 levelIndex={game.levelIndex + 1}
                 transitionRole="new"
+                skipAssembly
                 onToggleCat={noop}
                 onKeyboardMark={noop}
                 onPointerDown={noop}
@@ -409,19 +463,14 @@ function App() {
               icon={<Lightbulb size={18} />}
               title={hintTitle}
               text={hintText}
-              caption={
-                game.hintRevealed && game.hintInfo.kind === 'eliminate'
-                  ? 'Solid outline: the clue. Dashed outline: cells to mark X.'
-                  : game.hintRevealed && game.hintInfo.kind === 'place'
-                    ? 'Solid outline: the clue. Double outline: place a cat.'
-                    : game.hintInfo.focus?.length
-                      ? 'Follow the outlined row, column or territory.'
-                      : undefined
-              }
             >
               {hintCanReveal && (
-                <button className="hint-reveal-button" onClick={game.hint}>
-                  Show move
+                <button
+                  className="hint-reveal-button"
+                  aria-label="Show move"
+                  onClick={game.hint}
+                >
+                  Show
                 </button>
               )}
               <button
@@ -460,10 +509,8 @@ function App() {
             >
               <div
                 className="action-row"
-                inert={game.won || handoffLevelIndex === game.levelIndex}
-                aria-hidden={
-                  game.won || handoffLevelIndex === game.levelIndex || undefined
-                }
+                inert={game.won}
+                aria-hidden={game.won || undefined}
               >
                 <button
                   className="undo-action"
@@ -502,7 +549,7 @@ function App() {
                     game.mistakeCell !== null
                   }
                 >
-                  <Sparkles size={20} />
+                  <span className="auto-toggle" aria-hidden="true" />
                   <span>Auto X</span>
                 </button>
                 <button
@@ -520,9 +567,11 @@ function App() {
               </div>
               {(game.won || handoffLevelIndex === game.levelIndex) && (
                 <NextLevelSlide
+                  prepared={transitionPreviewReady}
                   ready={game.won && game.completionReady}
                   onNext={advanceLevel}
                   onProgress={setBoardTransitionProgress}
+                  onConfirmed={() => room.current?.playArrivals()}
                 />
               )}
             </div>

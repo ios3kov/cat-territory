@@ -98,6 +98,35 @@ for (const gap of [69, 70, 240, 241]) {
   });
 }
 
+test('the first contact does not paint or erase an X during a double tap', async ({
+  page,
+}) => {
+  const cell = page.locator(`[data-cell-index="${data.solutionCells[0]}"]`);
+  const mark = cell.locator('.mark-x:not(.erase-ghost)');
+  const undo = page.getByRole('button', { name: 'Undo', exact: true });
+  await page.clock.pauseAt(new Date(Date.now() + 500));
+  await cell.tap();
+  await page.clock.runFor(200);
+  await expect(mark).toHaveCount(0);
+  await expect(undo).toBeDisabled();
+  await cell.tap();
+  await page.clock.runFor(500);
+  await expect(cell.locator('.live-cat')).toHaveCount(1);
+  await undo.click();
+  await expect(mark).toHaveCount(0);
+  await cell.tap();
+  await page.clock.runFor(500);
+  await expect(mark).toHaveCount(1);
+  await cell.tap();
+  await page.clock.runFor(150);
+  await expect(mark).toHaveCount(1);
+  await cell.tap();
+  await page.clock.runFor(500);
+  await expect(cell.locator('.live-cat')).toHaveCount(1);
+  await undo.click();
+  await expect(mark).toHaveCount(1);
+});
+
 test('native helper checks placement, removal and transient mistakes before resuming timers', async ({
   page,
 }) => {

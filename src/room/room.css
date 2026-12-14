@@ -1,0 +1,271 @@
+.board-wrap {
+  position: relative;
+  isolation: isolate;
+}
+.board-wrap:has(.room-reveal) .cell:focus-visible {
+  outline-offset: -4px;
+}
+/* Match a stable flag. Matching data-progress would restyle both grids on every frame. */
+.board-stage[data-room-ready] {
+  --p: 0;
+}
+.room-reveal {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  contain: strict;
+  will-change: opacity;
+  display: block;
+  pointer-events: none;
+  z-index: 5;
+  border-radius: var(--inner-radius, 10px);
+  opacity: 0;
+}
+.board-stage[data-room-ready]:not([data-room-exit])
+  .board-transition-new-layer {
+  visibility: hidden;
+}
+.board-stage[data-room-ready]
+  .cell:is(.board-transition-old, .board-transition-new) {
+  will-change: auto;
+  transform: none;
+  opacity: 1;
+}
+
+/* A roll is a moving crop over a stationary field. Equal and opposite
+   translations keep the puzzle registered to the wood throughout. */
+.board-stage[data-room-exit] .board-transition-new-layer {
+  z-index: 6;
+}
+.board-stage[data-room-exit] .board-transition-old-layer {
+  pointer-events: none;
+}
+.board-transition-layer {
+  border-radius: var(--inner-radius, 10px);
+}
+.field-curl {
+  display: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .board-wrap.unrolling[data-priming] {
+    --roll-state: paused;
+  }
+  /* Prepare the next sheet behind the current board as soon as it exists.
+     No new layer needs to be rasterized during the jumps. */
+  .board-stage[data-room-ready] .board-transition-old-layer {
+    z-index: 1;
+  }
+  .board-stage[data-room-ready]:not([data-room-exit])
+    .board-transition-new-layer {
+    --roll-state: paused;
+    visibility: visible;
+  }
+  .board-transition-old-layer:has(.board-wrap.unrolling) {
+    background:
+      linear-gradient(135deg, #e7aa66f5, #cd8841e8 53%, #b8672be8),
+      repeating-linear-gradient(
+        2deg,
+        #5622000a 0 1px,
+        transparent 2px 7px,
+        #fffada14 8px,
+        transparent 9px 16px
+      ),
+      url('../attic/grain.png') center / 168px auto,
+      #ca8344;
+    background-blend-mode: normal, normal, soft-light, normal;
+    box-shadow: inset 0 3px 9px #5820066b;
+  }
+  .board-transition-layer:has(.board-wrap.unrolling),
+  .board-stage[data-room-ready] .board-transition-new-layer {
+    overflow: hidden;
+  }
+  .board-wrap.unrolling,
+  .board-stage[data-room-ready] .board-transition-new-layer .board-wrap {
+    --roll-time: 680ms;
+    --roll-ease: cubic-bezier(0.35, 0.1, 0.32, 1);
+    will-change: transform;
+    overflow: hidden;
+    animation: field-roll var(--roll-time) var(--roll-ease) both
+      var(--roll-state, running);
+  }
+  :is(
+      .board-wrap.unrolling,
+      .board-stage[data-room-ready] .board-transition-new-layer .board-wrap
+    )
+    > .board {
+    animation: field-hold var(--roll-time) var(--roll-ease) both
+      var(--roll-state, running);
+    will-change: transform;
+  }
+  :is(
+      .board-wrap.unrolling,
+      .board-stage[data-room-ready] .board-transition-new-layer .board-wrap
+    )
+    > .field-curl {
+    position: absolute;
+    pointer-events: none;
+    display: block;
+    z-index: 6;
+    height: clamp(20px, 7.5cqw, 39px);
+    bottom: 0;
+    left: 0;
+    right: 0;
+    border-radius: 8px;
+    background:
+      linear-gradient(
+        to bottom,
+        #5a240cb0,
+        #fcb45b38 15%,
+        #ffeda457 31%,
+        #fff7c22b 49%,
+        #ba68253d 70%,
+        #5a240caa 98%
+      ),
+      repeating-linear-gradient(
+        to right,
+        #79411ba3 0 1px,
+        #ffdf9f8c 1px 2px,
+        transparent 2px calc(100% / var(--columns))
+      ),
+      url('../attic/grain.png') center / 160px auto,
+      var(--roll-colors);
+    background-blend-mode: normal, normal, soft-light, normal;
+    box-shadow:
+      inset 0 1px 0 #88511b,
+      inset 0 -1px 1px #693214,
+      inset 3px 0 3px #6c2a10ad,
+      inset -3px 0 3px #6c2a10ad,
+      0 -2px 6px #45241366;
+    transform-origin: bottom;
+    animation: curl-flatten var(--roll-time) linear both
+      var(--roll-state, running);
+  }
+  .field-curl:before {
+    content: '';
+    position: absolute;
+    inset: 35% 1% auto;
+    height: 12%;
+    border-radius: 100%;
+    background: linear-gradient(to bottom, transparent, #fff3be7d, transparent);
+    animation: curl-glow var(--roll-time) ease both var(--roll-state, running);
+  }
+  .board-wrap.unrolling,
+  .board-stage[data-room-ready] .board-transition-new-layer .board-wrap {
+    box-shadow:
+      0 6px 13px #33110ab0,
+      0 2px 3px #4d200aa6;
+  }
+  .game-card:has(.board-stage[data-room-exit]) .next-level-slide {
+    opacity: 0;
+    transform: translateY(-42%) scale(0.97);
+    transition:
+      opacity 160ms ease 310ms,
+      transform 250ms ease 310ms;
+    pointer-events: none;
+  }
+  .game-card:has(.board-stage[data-room-exit]) .action-row {
+    visibility: visible;
+    transform: none;
+    opacity: 1;
+    transition:
+      opacity 180ms ease 450ms,
+      transform 225ms ease 440ms;
+  }
+  .game-card:has(.board-stage[data-room-exit]) .action-row button > * {
+    transform: none;
+    opacity: 1;
+    transition:
+      opacity 150ms ease 495ms,
+      transform 210ms ease 475ms;
+  }
+}
+.game-card .action-dock.is-handoff .action-row {
+  pointer-events: auto;
+}
+.game-card .action-dock.is-handoff .next-level-slide {
+  opacity: 0;
+  pointer-events: none;
+  transition: none;
+}
+@keyframes field-roll {
+  from {
+    transform: translate3d(0, -99.8%, 0);
+  }
+  to {
+    transform: translate3d(0, 0, 0);
+  }
+}
+@keyframes field-hold {
+  from {
+    transform: translate3d(0, 99.8%, 0);
+  }
+  to {
+    transform: translate3d(0, 0, 0);
+  }
+}
+@keyframes curl-flatten {
+  0% {
+    transform: scaleY(0.95);
+  }
+  22% {
+    transform: scaleY(1);
+  }
+  57% {
+    transform: scaleY(0.78);
+  }
+  81% {
+    transform: scaleY(0.47);
+  }
+  100% {
+    transform: scaleY(0);
+  }
+}
+@keyframes curl-glow {
+  from {
+    transform: translateY(-130%);
+  }
+  to {
+    transform: translateY(160%);
+  }
+}
+
+/* The board stays visible behind the painted turns. Switch the tokens once. */
+.board[data-rolling] :is(.live-cat, .mark-x) {
+  visibility: hidden;
+}
+.board[data-rolling] .live-cat .cat-idle-body {
+  animation-play-state: paused;
+}
+
+/* Only the information that changes leaves with the old puzzle. The
+   sleeping kitten, brand and controls remain fixed in the attic. */
+@media (prefers-reduced-motion: no-preference) {
+  .game-card:has(.board-stage[data-room-exit])
+    :is(.title-stack > :not(.hero), .meta-row) {
+    animation: level-out 185ms ease-in 435ms both;
+  }
+  .game-card:has(.action-dock.is-handoff)
+    :is(.title-stack > :not(.hero), .meta-row) {
+    animation: level-in 235ms cubic-bezier(0.2, 0.72, 0.25, 1) both;
+  }
+  .game-card:has(.action-dock.is-handoff) .meta-row {
+    animation-delay: 48ms;
+  }
+}
+@keyframes level-out {
+  to {
+    opacity: 0;
+    transform: translateY(-7px);
+  }
+}
+@keyframes level-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}

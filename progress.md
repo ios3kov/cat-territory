@@ -198,3 +198,122 @@ A stable clock reader calculates elapsed time at every save. Victory stops the c
 - The color test now waits for the complete board after reload, then performs the same exact region/color comparison. No timeout or color assertion changed.
 - All three Chromium projects passed repeat3 with workers2 and retries0: 9/9. Independent review found no weakened assertion.
 - The following PR CI run will check the updated tree. Evidence: `../fix-work/colors-reload/` and `../fix-work/github-final/candidate-2/`.
+
+## Living room reveal · 14 December 2026
+
+- Started from 7e842dd. The baseline HTML, JS and CSS matched public release 6321625fbfc519af321d byte for byte.
+- The winning grid owns the room canvas. Its cells, palette, cats and next-level slider remain under game control.
+- The painted tray and individual objects share one drawing pass through the last frame. Shelves can carry a lamp. A table requires free cells on the rug.
+- Verified 40 generated boards across six sizes. The final frame and the preceding 16 ms sample matched pixel for pixel on all 40 boards in the local canvas harness.
+- Tested both wins and the slider from 35 to 36 interactively. A duplicate React key had retained the old board after sliding. The room now has a separate key.
+- Type checking, lint, build, security, the layout test and 50 release tests passed. Full Playwright browser suites and physical iOS checks remain unverified.
+- The standalone preview keeps saves in memory and offers an automatic playthrough with keyboard events. The production build excludes these controls. Nothing was deployed.
+
+## Slider control · 14 December 2026
+
+- Winning leaves the solved grid visible. The bottom handle supplies the room position in both directions. Idle frames consume no animation timer.
+- Releasing below 80% returns to the solved board. Confirmed slides hold the assembled room for 950 ms before a 260 ms crossfade to the prepared next board. Reduced motion skips the bounce and crossfade.
+- In the interactive preview, checked the idle solved board, a short drag, a full drag, next-level handoff and a second win. Verified identical canvas pixels on the way forward and back on levels 35 and 36.
+- The legacy diagonal slide still handles missing artwork. Updated its tests and added a browser regression for manual control. Geometry, lint, typecheck, production build, security and 50 release tests passed. Full Playwright and physical iOS runs remain outstanding.
+
+## Plush cats and individual prop animations · 14 December 2026
+
+- Added 12 distinct plush cats with a fixed assignment per level. Their longest side is 84% of one cell.
+- The room planner uses 12 coordinated furnishing sets, 32 objects and 16 separate accents.
+- Pillows avoid cats. Yarn rolls, a book opens around the spine, coffee steams and candles glow.
+- Slow drags scrub the scene. A fast swipe allows about 1.05 seconds for a full reveal, then holds the room.
+- The preview uses the candidate name Purrnish. Its extra playback button triggers the same action as keyboard continuation.
+- Checked both modes and the 35 to 36 to 37 handoff in the in-app browser. Verified 40 layouts and final frame stability.
+- Typecheck, lint, build, release suite, security and the geometry test passed. Physical iPhone testing remains outstanding.
+
+## Cat entrances · 14 December 2026
+
+- A drag moves only the room, in either direction. Holding the handle at 100% never starts a jump. Releasing below 80% returns to the puzzle.
+- A confirmed release locks the room and starts a separate 1.78 s clock. The first kitten crouches after 105 ms. Keyboard playback spends 2.2 s furnishing the room before the same confirmation.
+- The 12 kittens each have separate crouch, push-off, reach, landing and resting poses. Their centers stay within 0.4 cells of their solution. A kitten on the sofa lands last when possible.
+- Reduced motion shows the resting poses only after confirmation. The preview offers both the bottom handle and a one-click playback button.
+- Checked the short drag, release, automatic playback and the 35 to 36 to 37 transition in the preview. The 40-level layout and pose checks, clock test, build, typecheck, lint, security checks and 50 release tests passed.
+
+### Portrait Soft Attic update
+
+- Keep the puzzle frame fixed throughout the reveal. Paws track discoveries and three scratch groups track mistakes.
+- The yarn texture rolls with travel distance. The window reflection, edge lighting and contact shadow translate without rotation.
+- Dragging scrubs only the room. Releasing at 80% or above confirms. Automatic playback takes 2200 ms to furnish the room, followed by 2440 ms of cat motion and a 950 ms hold.
+- Continuous motion drives the paws, body, face and tail into five resting poses. Level 39 uses ten matching cat identities. The canvas reuses the completed room behind the cats.
+- Compressed images and fonts total 319432 bytes. The production grid appeared in 4.7 s at a simulated 256 kbit/s and 84 ms from cache. Browser animation callbacks averaged about 60 fps. A physical phone still needs verification.
+- Typecheck, lint, build, security checks, 50 release tests and three room tests passed. Checked reversible drawing on levels 35, 36 and 39 and verified the slider lighting and resting poses in the mobile preview.
+
+### Single wooden edge and yarn slider
+
+- Kept the existing field dimensions. The wood now comes from inside the painted rim and the grid has no second outline.
+- Compensated for directional lighting in the yarn texture. Diffuse illumination and the contact shadow stay fixed as the fibers roll.
+- The handle reveals a stationary SVG strand with one loose loop. Rewinding covers the same path. The centered prompt reads “Roll to reveal the room”.
+- Checked the puzzle and room in browser previews at widths of 320, 390 and 430 CSS pixels. Build, type checking, lint and 50 release tests passed.
+
+### Floor comparison, hints and the finished room
+
+- Restored the original painted tiles. The standalone review adds an optional softer seam treatment for the puzzle and the completed room.
+- The action row and two-step hints share one footprint. Show highlights the actual move. The compact layout fits a 320 × 521 game viewport.
+- Replaced the timed advance with a persistent Next level button on the wooden track after the last landing. A retry preserves the room.
+- Kept room painting on the slider's animation frame during playback. Pointer events still share a single paint per frame.
+- Independent enumeration checked 733 placements, 417 exclusions and 427 corrections on levels 1–40. Type checking, lint, build, 50 release tests and 8 logic and room tests passed.
+- Checked the controls at 320, 375, 390, 412 and 430 CSS pixels wide in portrait browser views. Verified manual progression from level 39 to 40. Physical iPhone testing remains open.
+
+### Selected floor treatment
+
+- Keep the original playable tiles. Blend in the softer seams through the existing reversible lighting wave as furniture appears.
+- Removed the preview selector. Checked reverse playback on levels 35, 36 and 39 and reviewed the finished room on level 39.
+
+### Stitch marks and Next level alignment
+
+- The board, Auto X and hints use the same paired strokes. Checked manual marking, undo and Auto X across all ten colors.
+- Kept the label on the center line of the board, aligned the arrow to the right and replaced the extra rim with one wooden face. Checked widths of 320, 390 and 430 CSS pixels and the transition to level 40.
+- The standalone review compares the existing, low-relief and raised room floors after landing. The comparison remains outside the production build pending selection.
+
+### Tile motion, yarn and taps
+
+- The original game tiles rise and rock in a diagonal wave tied to yarn travel. The light and the marks follow the same wave. The room keeps the grid and its original colors at 90% brightness. Cats wait for release. The yarn winds into the Next level button after landing.
+- The first tap queues a mark until the double-tap interval closes. A matching second press reserves the gesture until release. Double taps leave no transient mark, sound, vibration or extra history entry. A swipe still paints immediately.
+- Checked single and double clicks and Undo in the standalone level 39 preview. A simulated timer check covered 66 mouse and touch combinations. Checked reverse rendering on levels 35, 36 and 39. Typecheck, lint, production build, 50 release tests and 4 room logic tests passed. Physical iOS touch and frame rate remain unverified.
+
+### Rolling puzzle faces
+
+- The winning cells now turn onto an adjacent wooden face in their own color. The original head ducks behind the rim and crosses turn with the old face. Nothing fades the live token. Reverse travel restores the puzzle.
+- Furnishings rise from their own footprints as the turn passes. The rug opens before the table appears. Fast forward gestures keep intermediate poses and the arrival clock waits for the last step.
+- The level 39 preview recorded 100 seated tiles and zero translucent heads across 157 samples from two runs. Local timing varied, with 83 and 85 frames over roughly 2.2 seconds. This was a desktop preview, not an iPhone measurement.
+- Build, type checks, lint, 50 release tests, 5 room tests and the timer checks for double taps passed. Forward and reverse canvas frames matched on levels 35, 36 and 39.
+
+### Rolling out a puzzle and leaving the room
+
+- The first field rolls down after two preparation frames. A tap finishes the entrance immediately. The wood frame stays fixed.
+- The room painter caches the region colors, bevels and opaque marks. Only the moving band needs perspective drawing. Dragging back restores the board. The lock still starts the cats.
+- Next level releases the prepared 680 ms roll after the last landing. The same keyed field becomes interactive at the end. The level name and paw count change during the handoff. Reduced motion bypasses the roll.
+- On the portrait desktop preview, the old level 39 reveal delivered 62 animation callbacks in 2217 ms. The final two consecutive reveals delivered 259 in 4333 ms. The 39 to 40 and 40 to 41 handoffs delivered 85 callbacks in 1435 ms together, with a 33 ms maximum interval. Initial preparation took up to 200 ms in the last two runs. These are frame clock samples on desktop. Physical iPhone measurements are pending.
+- Production build, lint, type checks, formatting, 50 release tests, five room tests and 66 double tap sequences passed. The canvas including the moving marks was pixel-identical on reverse travel on levels 35, 36 and 39.
+
+### Furnishing rooms around the puzzle
+
+- The planner clusters seating and tabletops around rugs and pairs related activities. It keeps solved cat positions free of hard furniture and props. In level 39 the room now covers 79 of 100 cells including the rug, up from 42.
+- Added eight pieces to the existing atlas. The piano, painting and record player have separate reveal details. The standalone preview offers eight room presets and replay without changing the player's saved level.
+- The yarn now travels through a fixed rectangular crop with opposing translations. At 390 × 844 two desktop runs delivered 130 callbacks in 2166 ms and 129 in 2149 ms. The longest interval was 18 ms. A physical iPhone still needs timing checks.
+- Verified all eight presets in the preview. Checked 40 levels, 3300 extra layouts, 66 tap sequences and reversible progress on levels 35, 36 and 39. Five room tests, 50 release tests, build, type checks, lint and formatting passed.
+
+### Keeping a fixed perspective
+
+- Removed quarter turns, mirrored furniture and animated tilting. Furniture rises and lands in its original orientation. Shadows track height.
+- Rooms have one seating area with one activity and at most one companion piece. The preview for level 39 uses six pieces and covers 54 cells including the rug, down from 79.
+- Checked eight gallery layouts and replayed level 39 in the browser. All 40 furnishing types and 16 details remain available across the first 40 puzzles. Tests passed for those puzzles, 3300 additional placements, three reversible reveals, five room tests, 50 release tests, build, type check and lint.
+
+### Single-cell room details
+
+- After the regular layout, choose up to two single-cell props from the existing artwork. Each requires a clear 2 by 3 or 3 by 2 area. Keep a full tile between each prop and the next cat in its row or column, and keep new props at least four cells apart.
+- Level 37 adds a knitted stool and a succulent. The single-file preview grew by 2190 bytes without another image request.
+- Compared 40 levels and 3300 synthetic placements with version 11. Every original piece and cat trajectory matched. Compared forward and reverse frames for all eight preview rooms. Five room tests, 50 release tests, type check, lint, formatting and the build passed.
+- Replayed the reveal in the portrait preview. Nine cats landed and Next level appeared. Browser logs contained one observer warning on reload. The standalone HTML contains no MutationObserver call.
+
+### Room placement and profiling · 2026-12-14
+
+- Compact cabinets reserve 2×1. Level 38 places the records beside the turntable. Level 26 keeps a listening chair. Tests use the actual proportional artwork size.
+- The completed drag now accepts the dragging phase after capture ends. Verified short, full and above-threshold gestures in the portrait browser, including the transition from 38 to 39.
+- Reuse bounded textures and fur paths. Prime the next board before the jumps. Keep the fallback for missing room art. Direct gallery links skip opening delays.
+- Validated 18 offline entries, 50 release tests, six logic tests, 3,340 layouts, 66 double taps and eight reversible room renders. See docs/room-audit.md for timings and limits.

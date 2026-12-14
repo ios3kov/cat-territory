@@ -50,7 +50,11 @@ self.addEventListener('install', (event) => {
       const cache = await caches.open(CACHE);
       await cache.addAll(
         FILES.map(
-          (path) => new Request(new URL(path, scope), { cache: 'reload' }),
+          (path) =>
+            new Request(new URL(path, scope), {
+              // Hashed Vite assets already on the device need no second download.
+              cache: path.startsWith('./assets/') ? 'force-cache' : 'reload',
+            }),
         ),
       );
     } catch (error) {

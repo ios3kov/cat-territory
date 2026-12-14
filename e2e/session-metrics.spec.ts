@@ -233,9 +233,13 @@ test('F06 victory freezes one fresh time for scoring, records, adaptation and te
   await page.clock.runFor(2000);
   await expect(summary).toHaveAttribute('aria-label', /Time 1:07\./);
   await page
-    .getByRole('button', { name: 'Continue to next level', exact: true })
+    .getByRole('button', { name: 'Reveal the room', exact: true })
     .press('Enter');
-  await page.clock.runFor(200);
+  await page.clock.runFor(5000);
+  await page
+    .getByRole('button', { name: 'Next level', exact: true })
+    .press('Enter');
+  await page.clock.runFor(500);
   await expect
     .poll(() =>
       page.evaluate(

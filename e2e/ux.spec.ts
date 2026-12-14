@@ -66,7 +66,7 @@ test('introduction can be skipped and hints show clue and move without changing 
   );
   await page.getByRole('button', { name: 'Show move' }).click();
   await expect(page.locator('.hint-target')).toBeVisible();
-  await expect(page.locator('.hint-legend')).toContainText('outline');
+  await expect(page.locator('.hint-target .move-marker')).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('hint-explanation.png') });
   await page.getByRole('button', { name: 'Close hint' }).click();
   expect(
