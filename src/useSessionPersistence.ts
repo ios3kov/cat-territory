@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import type { CellState, Level } from './game';
 import { saveLevelSession } from './session';
 import { BEFORE_UPDATE_EVENT } from './serviceWorkerUpdates';
 import { BEFORE_GAME_RELEASE_EVENT, hasGameOwnership } from './gameOwnership';
 type Snapshot = {
+  finishInput: () => void;
   levelId: string;
   level: Level;
   board: CellState[];
@@ -19,8 +20,14 @@ const SAVE_DELAY_MS = 280;
 export function useSessionPersistence(snapshot: Snapshot) {
   const latest = useRef(snapshot),
     timer = useRef<number | null>(null);
-  latest.current = snapshot;
+  // Keep the last committed board, never a speculative React render.
+  useLayoutEffect(() => {
+    latest.current = snapshot;
+  });
   const flush = useCallback((event?: Event) => {
+    // A completed tap may still be waiting for its double-tap deadline.
+    // Only settle it on a real handoff, never on a routine autosave.
+    if (event) latest.current.finishInput();
     const c = latest.current;
     if (c.persist && hasGameOwnership()) {
       const saved = saveLevelSession(
@@ -70,9 +77,11 @@ export function useSessionPersistence(snapshot: Snapshot) {
       timer.current = null;
     }
   }, [snapshot.persist]);
-  useEffect(() => {
-    const visibility = () => {
-      if (document.visibilityState === 'hidden') flush();
+  // Install before the first paint. A restored tab can request the game
+  // immediately, before the first passive effect or autosave timer runs.
+  useLayoutEffect(() => {
+    const visibility = (event: Event) => {
+      if (document.visibilityState === 'hidden') flush(event);
     };
     window.addEventListener('pagehide', flush);
     window.addEventListener(BEFORE_UPDATE_EVENT, flush);

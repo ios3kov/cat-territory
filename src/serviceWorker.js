@@ -19,7 +19,7 @@ const windows = async () =>
 
 // Each reply port belongs to one enumerated client/worker. Late replies cannot
 // authorize another attempt, and clients cannot claim another client's id.
-function ask(target, type, requestId) {
+function ask(target, type, requestId, timeout = RESPONSE_TIMEOUT_MS) {
   return new Promise((resolve) => {
     const channel = new MessageChannel();
     const finish = (answer) => {
@@ -27,7 +27,7 @@ function ask(target, type, requestId) {
       channel.port1.close();
       resolve(answer);
     };
-    const timer = setTimeout(() => finish(null), RESPONSE_TIMEOUT_MS);
+    const timer = setTimeout(() => finish(null), timeout);
     channel.port1.onmessage = ({ data }) => {
       if (data?.protocol === PROTOCOL && data.requestId === requestId)
         finish(data);
@@ -50,7 +50,11 @@ self.addEventListener('install', (event) => {
       const cache = await caches.open(CACHE);
       await cache.addAll(
         FILES.map(
-          (path) => new Request(new URL(path, scope), { cache: 'reload' }),
+          (path) =>
+            new Request(new URL(path, scope), {
+              // Hashed Vite assets already on the device need no second download.
+              cache: path.startsWith('./assets/') ? 'force-cache' : 'reload',
+            }),
         ),
       );
     } catch (error) {
@@ -121,7 +125,9 @@ async function cleanUnusedReleases() {
       const clients = await windows();
       const replies = await Promise.all(
         clients.map((client) =>
-          ask(client, 'GET_DOCUMENT_RELEASE', crypto.randomUUID()),
+          // A document can disappear mid-reload. Abandon this cleanup pass
+          // promptly so the next CLIENT_RELEASE can query the new documents.
+          ask(client, 'GET_DOCUMENT_RELEASE', crypto.randomUUID(), 1000),
         ),
       );
       if (

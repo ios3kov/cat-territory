@@ -33,6 +33,7 @@ import {
 } from './session';
 import { useBoardGestures } from './useBoardGestures';
 import { useCellFeedback } from './useCellFeedback';
+import { flushSync } from 'react-dom';
 import { useSessionPersistence } from './useSessionPersistence';
 import { trackGameplayEvent } from './telemetry';
 type InitialGameState = {
@@ -133,7 +134,9 @@ export function useGameController(autoMarksEnabled: boolean) {
       !restartingFromMistakes &&
       !won &&
       (timerStarted || !boardsEqual(board, pristineBoard));
+  const pendingMark = useRef<() => void>(() => {});
   useSessionPersistence({
+    finishInput: () => flushSync(() => pendingMark.current()),
     levelId: level.id,
     level,
     board,
@@ -243,6 +246,7 @@ export function useGameController(autoMarksEnabled: boolean) {
       }
     },
   });
+  pendingMark.current = gestures.finishPendingMark;
   function resetCurrentLevel(fromMistakes = false) {
     gestures.resetInteraction();
     cellFeedback.clear();

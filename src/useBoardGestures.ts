@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import {
   DOUBLE_TAP_MS,
@@ -64,7 +64,7 @@ export function useBoardGestures({
     lastTap = useRef<{
       idx: number;
       time: number;
-      original: CellState;
+      timer: number;
       pointerType: string;
     } | null>(null),
     dragRef = useRef<DragState | null>(null),
@@ -73,7 +73,12 @@ export function useBoardGestures({
     pendingMoveRef = useRef<{ x: number; y: number } | null>(null),
     smartMarkTimersRef = useRef<number[]>([]),
     smartFinalRef = useRef<CellState[] | null>(null);
-  useEffect(() => {
+  const clearPendingTap = () => {
+    const tap = lastTap.current;
+    if (tap) window.clearTimeout(tap.timer);
+    lastTap.current = null;
+  };
+  useLayoutEffect(() => {
     boardRef.current = board;
   }, [board]);
   const clearSmartMarkTimers = () => {
@@ -88,6 +93,7 @@ export function useBoardGestures({
         cancelAnimationFrame(moveFrameRef.current);
       moveFrameRef.current = null;
       pendingMoveRef.current = null;
+      clearPendingTap();
       clearSmartMarkTimers();
     },
     [],
@@ -100,9 +106,7 @@ export function useBoardGestures({
     boardRef.current = next;
     setBoard(next);
   };
-  const clearPendingTap = () => {
-    lastTap.current = null;
-  };
+
   // Cat placement and explicit backfill share the same timer/feedback owner.
   const animateSmartMarks = (
     firstFrame: CellState[],
@@ -170,71 +174,20 @@ export function useBoardGestures({
       smartMarkTimersRef.current.push(timer);
     }
   };
-  const placeCorrectCat = (
-    idx: number,
-    current: CellState[],
-    saveHistory: boolean,
-  ) => {
+  const placeCorrectCat = (idx: number, current: CellState[]) => {
     const firstFrame = [...current] as CellState[];
     firstFrame[idx] = 2;
     const finalBoard = autoMarksEnabled
       ? applySmartMarks(level, current, idx)
       : firstFrame;
-    if (saveHistory)
-      setHistory((history) => [
-        ...history.slice(-(HISTORY_LIMIT - 1)),
-        current,
-      ]);
-    boardRef.current = firstFrame;
-    setBoard(firstFrame);
+    commitBoard(firstFrame);
     onCorrectCat?.(idx);
     haptic('cat');
     animateSmartMarks(firstFrame, finalBoard, [idx]);
   };
-  const handleTap = (idx: number, pointerType = 'mouse') => {
-    if (disabled || feedbackLocked.current || fixedCells.has(idx)) return;
-    const now = Date.now(),
-      previousTap = lastTap.current,
-      current = boardRef.current,
-      tapGap = previousTap ? now - previousTap.time : Infinity,
-      doubleTapWindow =
-        pointerType === 'touch' || previousTap?.pointerType === 'touch'
-          ? TOUCH_DOUBLE_TAP_MS
-          : DOUBLE_TAP_MS;
-    if (
-      previousTap &&
-      previousTap.idx === idx &&
-      tapGap >= 70 &&
-      tapGap <= doubleTapWindow
-    ) {
-      clearPendingTap();
-      onFirstInteraction?.();
-      if (previousTap.original === 2) {
-        const next = [...current] as CellState[];
-        next[idx] = 0;
-        commitBoard(next);
-        onCatRemoved?.();
-        haptic('remove');
-      } else if (!isSolutionCell(idx)) {
-        const restored = [...current] as CellState[];
-        restored[idx] = previousTap.original;
-        feedbackLocked.current = true;
-        // The wrong cat is visual feedback only. Persist the restored board
-        // and undo the first tap immediately, even if the page closes now.
-        boardRef.current = restored;
-        setBoard(restored);
-        setHistory((items) => items.slice(0, -1));
-        const restore = () => {
-          feedbackLocked.current = false;
-        };
-        if (onMistake) onMistake(idx, restore);
-        else restore();
-        return;
-      } else placeCorrectCat(idx, current, false);
-      return;
-    }
-    lastTap.current = { idx, time: now, original: current[idx], pointerType };
-    if (current[idx] === 2) return;
+  const markCell = (idx: number) => {
+    const current = boardRef.current;
+    if (current[idx] === 2 || fixedCells.has(idx)) return;
     onFirstInteraction?.();
     const mode: DragMode = current[idx] === 1 ? 'erase' : 'paint',
       next = [...current] as CellState[];
@@ -242,26 +195,25 @@ export function useBoardGestures({
     commitBoard(next);
     onCellChange?.(idx, mode, 'tap');
     haptic(mode);
+  };
+  const flushPendingTap = () => {
+    const tap = lastTap.current;
+    if (!tap) return;
+    clearPendingTap();
+    if (!disabled && !feedbackLocked.current) markCell(tap.idx);
   };
   const keyboardMark = (idx: number) => {
     if (disabled || feedbackLocked.current || fixedCells.has(idx)) return;
     onBoardInteraction?.();
-    clearPendingTap();
-    onFirstInteraction?.();
-    const current = boardRef.current;
-    if (current[idx] === 2) return;
-    const mode: DragMode = current[idx] === 1 ? 'erase' : 'paint',
-      next = [...current] as CellState[];
-    next[idx] = mode === 'erase' ? 0 : 1;
-    commitBoard(next);
-    onCellChange?.(idx, mode, 'tap');
-    haptic(mode);
+    flushPendingTap();
+    markCell(idx);
   };
   const toggleCat = (idx: number) => {
     if (disabled || feedbackLocked.current) return;
     onBoardInteraction?.();
+    if (lastTap.current?.idx === idx) clearPendingTap();
+    else flushPendingTap();
     if (fixedCells.has(idx)) return;
-    clearPendingTap();
     onFirstInteraction?.();
     const current = boardRef.current;
     if (current[idx] === 2) {
@@ -277,7 +229,35 @@ export function useBoardGestures({
       };
       if (onMistake) onMistake(idx, restore);
       else restore();
-    } else placeCorrectCat(idx, current, true);
+    } else placeCorrectCat(idx, current);
+  };
+  const tapWindow = (type: string) =>
+    type === 'touch' ? TOUCH_DOUBLE_TAP_MS : DOUBLE_TAP_MS;
+  const handleTap = (idx: number, pointerType = 'mouse') => {
+    if (disabled || feedbackLocked.current || fixedCells.has(idx)) return;
+    const now = Date.now();
+    const previous = lastTap.current;
+    if (
+      previous &&
+      previous.idx === idx &&
+      previous.pointerType === pointerType
+    ) {
+      // A second press inside the window reserves the pair until release.
+      // Filter accidental contact bounce only on a touchscreen.
+      if (pointerType === 'touch' && now - previous.time < 70) {
+        clearPendingTap();
+        return;
+      }
+      toggleCat(idx);
+      return;
+    }
+    flushPendingTap();
+    // Never put a speculative X in the DOM, undo stack or saved game.
+    const timer = window.setTimeout(
+      flushPendingTap,
+      tapWindow(pointerType) + 1,
+    );
+    lastTap.current = { idx, time: now, timer, pointerType };
   };
   const applyDragCell = (idx: number) => {
     const drag = dragRef.current;
@@ -311,6 +291,16 @@ export function useBoardGestures({
   ) => {
     if (disabled || feedbackLocked.current) return;
     onBoardInteraction?.();
+    const pending = lastTap.current;
+    if (pending) {
+      if (
+        pending.idx === idx &&
+        pending.pointerType === pointerType &&
+        Date.now() - pending.time <= tapWindow(pointerType)
+      ) {
+        window.clearTimeout(pending.timer);
+      } else flushPendingTap();
+    }
     if (fixedCells.has(idx)) return;
     dragRef.current = {
       startIdx: idx,
@@ -380,7 +370,7 @@ export function useBoardGestures({
       cancelAnimationFrame(moveFrameRef.current);
     moveFrameRef.current = null;
     pendingMoveRef.current = null;
-    lastTap.current = null;
+    clearPendingTap();
     dragRef.current = null;
     const final = smartFinalRef.current;
     clearSmartMarkTimers();
@@ -391,7 +381,7 @@ export function useBoardGestures({
   };
   const fillExistingSmartMarks = () => {
     if (disabled) return;
-    clearPendingTap();
+    flushPendingTap();
     // Finish an existing transaction before starting another one. If it already
     // covers every cat, leave its wave running and do not add an Undo entry.
     const current = smartFinalRef.current ?? boardRef.current;
@@ -423,6 +413,9 @@ export function useBoardGestures({
   };
   return {
     handleTap,
+    finishPendingMark: () => {
+      if (!dragRef.current) flushPendingTap();
+    },
     keyboardMark,
     toggleCat,
     pointerDown,

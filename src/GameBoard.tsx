@@ -1,13 +1,17 @@
+import { Cat, Eraser } from 'lucide-react';
 import {
   memo,
+  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type CSSProperties,
+  type RefObject,
 } from 'react';
-import { CatMark } from './CatMark';
 import { getCatOrder } from './catOrder';
+import { puzzleCoats } from './room/accents';
+import { RoomReveal, queueRoom, type RoomControl } from './room/RoomReveal';
 import { getRegionColorMap, indexOf, type CellState, type Level } from './game';
 import type { CellFeedbackMap } from './useCellFeedback';
 type Props = {
@@ -23,6 +27,7 @@ type Props = {
   coachCell?: number;
   coachLabel?: string;
   celebrateCats?: boolean;
+  roomControl?: RefObject<RoomControl | null>;
   skipAssembly?: boolean;
   transitionRole?: 'old' | 'new';
   onToggleCat: (idx: number) => void;
@@ -40,10 +45,11 @@ type Props = {
 };
 type CellStyle = CSSProperties & {
   '--transition-cell'?: number;
+  '--hue': string;
+  '--fiber': string;
   '--cat-delay'?: string;
   '--cat-idle-delay'?: string;
   '--cat-blink-delay'?: string;
-  '--assemble-delay'?: string;
   '--feedback-delay'?: string;
 };
 
@@ -73,41 +79,58 @@ function cellAriaLabel({
   const hint = excluded
     ? ', hint: mark X'
     : hintTarget
-      ? ', hint target'
+      ? value === 0
+        ? ', hint target, place a cat'
+        : ', hint target, clear this spot'
       : hintCell
         ? ', hint clue'
         : '';
   return `Row ${rowIndex + 1}, column ${colIndex + 1}, territory ${region + 1}, ${state}${starter ? ', starter cat' : ''}${hint}`;
 }
+// One pair of stitches for manual marks, Auto X, erase ghosts and hints.
+// Keep the same path length so the two strokes draw at the same speed.
+const stitches = [
+  ['one', 'M5.6 5.2 Q12.6 11.1 18.7 18.6'],
+  ['two', 'M18.6 5.5 Q10.8 11.8 5.3 18.5'],
+] as const;
 function MarkX({
   drawn = false,
   swipe = false,
   erase = false,
+  hint = false,
 }: {
   drawn?: boolean;
   swipe?: boolean;
   erase?: boolean;
+  hint?: boolean;
 }) {
   return (
     <svg
-      className={`mark-x ${drawn ? 'mark-x-drawn' : ''} ${swipe ? 'mark-x-swipe' : ''} ${erase ? 'erase-ghost' : ''}`}
+      className={
+        hint
+          ? 'hint-stitch'
+          : `mark-x ${drawn ? 'mark-x-drawn' : ''} ${swipe ? 'mark-x-swipe' : ''} ${erase ? 'erase-ghost' : ''}`
+      }
       viewBox="0 0 24 24"
       aria-hidden="true"
     >
-      <line
-        className="mark-x-stroke mark-x-stroke-one"
-        x1="5"
-        y1="5"
-        x2="19"
-        y2="19"
-      />
-      <line
-        className="mark-x-stroke mark-x-stroke-two"
-        x1="19"
-        y1="5"
-        x2="5"
-        y2="19"
-      />
+      {stitches.map(([name, d]) => (
+        <g key={name} className={`mark-x-stroke mark-x-stroke-${name}`}>
+          <path
+            d={d}
+            pathLength={20}
+            className="stitch-edge"
+            transform="translate(0 .8)"
+          />
+          <path d={d} pathLength={20} />
+          <path
+            d={d}
+            pathLength={20}
+            className="stitch-light"
+            transform="translate(0 -.85)"
+          />
+        </g>
+      ))}
     </svg>
   );
 }
@@ -124,6 +147,7 @@ function GameBoardView({
   coachCell,
   coachLabel,
   celebrateCats = false,
+  roomControl,
   skipAssembly = false,
   transitionRole,
   onToggleCat,
@@ -145,6 +169,7 @@ function GameBoardView({
     [level.regions],
   );
   const size = level.size;
+  useEffect(queueRoom, []);
   const [focusIndex, setFocusIndex] = useState(
     () =>
       Array.from({ length: size * size }, (_, i) => i).find(
@@ -158,6 +183,10 @@ function GameBoardView({
       ),
     [board],
   );
+  const coats = useMemo(
+    () => puzzleCoats(levelIndex, size),
+    [levelIndex, size],
+  );
   const catOrder = useMemo(() => {
     if (!celebrateCats) return new Map<number, number>();
     const order = new Map<number, number>();
@@ -167,7 +196,23 @@ function GameBoardView({
     });
     return order;
   }, [board, celebrateCats]);
-  const [assembling, setAssembling] = useState(true);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const [assembling, setAssembling] = useState(!skipAssembly);
+  const rollColors = useMemo(() => {
+    const colors = level.regions[size - 1].map(
+      (id, i) =>
+        regionColors[id] +
+        ' ' +
+        (i * 100) / size +
+        '% ' +
+        ((i + 1) * 100) / size +
+        '%',
+    );
+    return {
+      '--roll-colors': 'linear-gradient(90deg,' + colors.join(',') + ')',
+      '--columns': size,
+    } as CSSProperties;
+  }, [size, regionColors, level.regions]);
   const skipAssemblyRef = useRef(skipAssembly);
   skipAssemblyRef.current = skipAssembly;
   useLayoutEffect(() => {
@@ -176,13 +221,30 @@ function GameBoardView({
         (i) => !starterCats.has(i),
       ) ?? 0,
     );
-    if (skipAssemblyRef.current) {
+    if (
+      skipAssemblyRef.current ||
+      matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
       setAssembling(false);
       return;
     }
     setAssembling(true);
-    const timer = window.setTimeout(() => setAssembling(false), 800);
-    return () => clearTimeout(timer);
+    // Let the browser rasterize the field and its painted faces before
+    // starting the clock, even when the very first paint is expensive.
+    const wrap = wrapRef.current!;
+    wrap.dataset.priming = '';
+    // A suspended frame clock must never strand the input behind a cover.
+    const timer = window.setTimeout(() => setAssembling(false), 950);
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        delete wrap.dataset.priming;
+      });
+    });
+    return () => {
+      delete wrap.dataset.priming;
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+    };
   }, [level.id, size, starterCats]);
   const moveFocus = (start: number, step: number) => {
     let target = start + step;
@@ -196,10 +258,18 @@ function GameBoardView({
       : start;
   };
   return (
-    <div className="board-wrap">
+    <div
+      ref={wrapRef}
+      className={classes('board-wrap', assembling && 'unrolling')}
+      style={rollColors}
+      onAnimationEnd={(e) => {
+        if (e.animationName === 'field-roll') setAssembling(false);
+      }}
+    >
       <div
         className={classes(
           'board',
+          hintCellSet.size > 0 && 'board-hint',
           `board-size-${size}`,
           assembling && 'board-assembling',
           (correctCell != null ||
@@ -218,6 +288,7 @@ function GameBoardView({
           gridTemplateColumns: `repeat(${size}, 1fr)`,
           gridTemplateRows: `repeat(${size}, 1fr)`,
         }}
+        onFocusCapture={() => setAssembling(false)}
         onPointerDownCapture={() => setAssembling(false)}
         onKeyDownCapture={() => setAssembling(false)}
         onPointerMove={(e) => onPointerMove(e.clientX, e.clientY)}
@@ -237,13 +308,14 @@ function GameBoardView({
                 celebrating = celebrateCats && value === 2;
               const style: CellStyle = {
                 backgroundColor: regionColors[region],
+                '--hue': regionColors[region],
+                '--fiber': `${(idx * 31) % 100}% ${(idx * 59) % 100}%`,
                 ...(transitionRole
                   ? {
                       '--transition-cell':
                         (rowIndex + colIndex + 1) / (size * 2),
                     }
                   : {}),
-                '--assemble-delay': `${Math.min(360, (rowIndex + colIndex) * 22 + ((rowIndex * 7 + colIndex * 11) % 3) * 8)}ms`,
               };
               if (celebrating)
                 style['--cat-delay'] = `${(catOrder.get(idx) ?? 0) * 34}ms`;
@@ -253,6 +325,54 @@ function GameBoardView({
                 style['--cat-idle-delay'] = `${-((idx * 0.71) % 8)}s`;
                 style['--cat-blink-delay'] = `${-((idx * 0.43) % 6)}s`;
               }
+              const contents = (
+                <>
+                  {(excludedSet.has(idx) || hintTarget === idx) && (
+                    <span className="move-marker" aria-hidden="true">
+                      {excludedSet.has(idx) ? (
+                        <MarkX hint />
+                      ) : value === 0 ? (
+                        <Cat />
+                      ) : (
+                        <Eraser />
+                      )}
+                    </span>
+                  )}
+                  {value === 1 && (
+                    <MarkX
+                      key={`x-${feedback?.token ?? 'steady'}`}
+                      drawn={
+                        feedback?.kind === 'paint' ||
+                        feedback?.kind === 'swipe-paint'
+                      }
+                      swipe={feedback?.kind === 'swipe-paint'}
+                    />
+                  )}{' '}
+                  {value === 0 &&
+                    (feedback?.kind === 'erase' ||
+                      feedback?.kind === 'swipe-erase') && (
+                      <MarkX
+                        key={`erase-${feedback.token}`}
+                        erase
+                        swipe={feedback.kind === 'swipe-erase'}
+                      />
+                    )}{' '}
+                  {value === 2 && (
+                    <span
+                      data-coat={coats[rowIndex]}
+                      aria-hidden="true"
+                      className={`cat-face live-cat cat-personality-${catPersonalities.get(idx) ?? idx % 4} ${celebrateCats ? 'celebrating-cat' : ''}`}
+                    >
+                      <span className="cat-idle-body" />
+                    </span>
+                  )}{' '}
+                  {coachCell === idx && value !== 2 && coachLabel && (
+                    <span className="gesture-coach" aria-hidden="true">
+                      {coachLabel}
+                    </span>
+                  )}
+                </>
+              );
               return (
                 <button
                   className={classes(
@@ -341,42 +461,30 @@ function GameBoardView({
                   }}
                   style={style}
                 >
-                  {value === 1 && (
-                    <MarkX
-                      key={`x-${feedback?.token ?? 'steady'}`}
-                      drawn={
-                        feedback?.kind === 'paint' ||
-                        feedback?.kind === 'swipe-paint'
-                      }
-                      swipe={feedback?.kind === 'swipe-paint'}
-                    />
-                  )}{' '}
-                  {value === 0 &&
-                    (feedback?.kind === 'erase' ||
-                      feedback?.kind === 'swipe-erase') && (
-                      <MarkX
-                        key={`erase-${feedback.token}`}
-                        erase
-                        swipe={feedback.kind === 'swipe-erase'}
-                      />
-                    )}{' '}
-                  {value === 2 && (
-                    <CatMark
-                      happy={celebrateCats}
-                      className={`cat-face live-cat cat-personality-${catPersonalities.get(idx) ?? idx % 4} ${celebrateCats ? 'celebrating-cat' : ''}`}
-                    />
-                  )}{' '}
-                  {coachCell === idx && value !== 2 && coachLabel && (
-                    <span className="gesture-coach" aria-hidden="true">
-                      {coachLabel}
-                    </span>
-                  )}
+                  {contents}
                 </button>
               );
             })}
           </div>
         ))}
       </div>
+      {celebrateCats && (
+        <RoomReveal
+          key={`room-${level.id}`}
+          control={roomControl}
+          level={level}
+          levelIndex={levelIndex}
+          board={board}
+        />
+      )}
+      {assembling && (
+        <div className="field-cover" aria-hidden="true">
+          <div className="field-curl" />
+        </div>
+      )}
+      {transitionRole === 'new' && (
+        <div className="field-curl" aria-hidden="true" />
+      )}
     </div>
   );
 }

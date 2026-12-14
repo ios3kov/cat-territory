@@ -1,6 +1,15 @@
 import { expect, type Page } from '@playwright/test';
 
+export async function continueFromRoom(page: Page) {
+  await page
+    .getByRole('button', { name: 'Next level', exact: true })
+    .click({ timeout: 8000 });
+}
 export async function slideToNext(page: Page, fraction = 0.9, release = true) {
+  await rollYarn(page, fraction, release);
+  if (release && fraction >= 0.8) await continueFromRoom(page);
+}
+export async function rollYarn(page: Page, fraction = 0.9, release = true) {
   const handle = page.locator('.slide-handle');
   await expect(handle).toHaveAttribute('data-disabled', 'false');
   const track = (await page.getByTestId('next-level-slide').boundingBox())!;

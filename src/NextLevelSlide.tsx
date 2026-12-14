@@ -3,16 +3,19 @@ import {
   useEffect,
   useRef,
   useState,
-  type CSSProperties,
   type PointerEvent,
 } from 'react';
-import { ChevronRight, LoaderCircle, PawPrint } from 'lucide-react';
+import { ArrowRight, ChevronRight, LoaderCircle } from 'lucide-react';
 import { haptic } from './haptics';
+import { furnishedAt } from './room/jumps';
 
 type Props = {
+  prepared?: boolean;
   ready: boolean;
   onNext: () => Promise<void>;
-  onProgress?: (progress: number) => void;
+  onProgress?: (progress: number, inFrame: boolean) => void;
+  onCatchUp?: () => Promise<void> | undefined;
+  onConfirmed?: () => Promise<void> | undefined;
 };
 type Phase =
   | 'idle'
@@ -20,6 +23,7 @@ type Phase =
   | 'returning'
   | 'settling'
   | 'confirmed'
+  | 'resting'
   | 'loading'
   | 'handoff'
   | 'error';
@@ -31,27 +35,69 @@ type Drag = {
   target: HTMLDivElement;
 };
 const THRESHOLD = 0.8;
-const CONFIRM_HOLD_MS = 150;
 const SETTLE_MS = 90;
 const clamp = (value: number) => Math.max(0, Math.min(1, value));
 
-export function NextLevelSlide({ ready, onNext, onProgress }: Props) {
+// Reveal a fixed path without stretching the loose loop or moving the laid yarn.
+// Omitting a viewBox keeps the coordinates in CSS pixels on every phone.
+const strand = `M5 14 C14 22 41 21 42 10
+  C43 1 27 3 30 13 C35 28 73 12 105 16
+  S151 22 189 17 S246 15 277 18
+  S318 14 351 16 S403 20 431 17 S478 16 500 18`;
+
+function YarnTrail() {
+  return (
+    <span className="slide-track-fill" aria-hidden="true">
+      <svg aria-hidden="true" fill="none" strokeLinecap="round">
+        <path
+          d={strand}
+          stroke="#341200"
+          strokeWidth="4.5"
+          opacity=".42"
+          transform="translate(0 1.4)"
+        />
+        <path d={strand} stroke="#a84b0b" strokeWidth="3.5" />
+        <path
+          d={strand}
+          stroke="#efa029"
+          strokeWidth="2.65"
+          transform="translate(0 -.32)"
+        />
+        <path
+          d={strand}
+          stroke="#ffda78"
+          strokeWidth="1.05"
+          strokeDasharray="1.4 1.8 2.2 1.5 1.9 1.7"
+          transform="translate(0 -.94)"
+        />
+      </svg>
+    </span>
+  );
+}
+
+export function NextLevelSlide({
+  prepared = false,
+  ready,
+  onNext,
+  onProgress,
+  onCatchUp,
+  onConfirmed,
+}: Props) {
   const track = useRef<HTMLDivElement>(null),
     handle = useRef<HTMLDivElement>(null),
     drag = useRef<Drag | null>(null),
     submitting = useRef(false),
     mounted = useRef(false),
-    restingPhase = useRef<'idle' | 'error'>('idle'),
+    focusAfterArrival = useRef(false),
+    nextButton = useRef<HTMLButtonElement>(null),
     progressRef = useRef(0),
     travelRef = useRef(0),
     returnFrame = useRef<number | null>(null);
   const [armed, setArmed] = useState(false),
-    [phase, setPhase] = useState<Phase>('idle'),
-    [progress, setProgress] = useState(0),
-    [travel, setTravel] = useState(0);
+    [phase, setPhase] = useState<Phase>('idle');
 
   const setScrubProgress = useCallback(
-    (value: number) => {
+    (value: number, inFrame = false) => {
       const next = clamp(value);
       progressRef.current = next;
       if (track.current) {
@@ -63,8 +109,7 @@ export function NextLevelSlide({ ready, onNext, onProgress }: Props) {
       }
       if (handle.current)
         handle.current.dataset.progress = String(Math.round(next * 100));
-      setProgress(next);
-      onProgress?.(next);
+      onProgress?.(next, inFrame);
     },
     [onProgress],
   );
@@ -77,7 +122,7 @@ export function NextLevelSlide({ ready, onNext, onProgress }: Props) {
     const from = progressRef.current;
     if (from <= 0 || matchMedia('(prefers-reduced-motion: reduce)').matches) {
       setScrubProgress(0);
-      setPhase(restingPhase.current);
+      setPhase('idle');
       return;
     }
     setPhase('returning');
@@ -87,18 +132,18 @@ export function NextLevelSlide({ ready, onNext, onProgress }: Props) {
       if (!mounted.current) return;
       const t = clamp((now - started) / duration);
       const eased = 1 - Math.pow(1 - t, 3);
-      setScrubProgress(from * (1 - eased));
+      setScrubProgress(from * (1 - eased), true);
       if (t < 1) returnFrame.current = requestAnimationFrame(tick);
       else {
         returnFrame.current = null;
         setScrubProgress(0);
-        setPhase(restingPhase.current);
+        setPhase('idle');
       }
     };
     returnFrame.current = requestAnimationFrame(tick);
   }, [setScrubProgress, stopReturn]);
   const settleAtEnd = useCallback(
-    () =>
+    (playbackMs: number) =>
       new Promise<void>((resolve) => {
         stopReturn();
         const from = progressRef.current;
@@ -110,16 +155,17 @@ export function NextLevelSlide({ ready, onNext, onProgress }: Props) {
           resolve();
           return;
         }
-        setPhase('settling');
         const started = performance.now();
         const tick = (now: number) => {
           if (!mounted.current) {
             resolve();
             return;
           }
-          const t = clamp((now - started) / SETTLE_MS);
-          const eased = 1 - Math.pow(1 - t, 3);
-          setScrubProgress(from + (1 - from) * eased);
+          const t = clamp((now - started) / (playbackMs || SETTLE_MS));
+          const eased = playbackMs
+            ? t - (0.34 * Math.sin(t * Math.PI * 2)) / (Math.PI * 2)
+            : 1 - Math.pow(1 - t, 3);
+          setScrubProgress(from + (1 - from) * eased, true);
           if (t < 1) returnFrame.current = requestAnimationFrame(tick);
           else {
             returnFrame.current = null;
@@ -146,7 +192,7 @@ export function NextLevelSlide({ ready, onNext, onProgress }: Props) {
       else {
         stopReturn();
         setScrubProgress(0);
-        setPhase(restingPhase.current);
+        setPhase('idle');
       }
     },
     [animateReturn, releaseDragCapture, setScrubProgress, stopReturn],
@@ -161,7 +207,15 @@ export function NextLevelSlide({ ready, onNext, onProgress }: Props) {
         (track.current?.clientWidth ?? 0) - (handle.current?.offsetWidth ?? 0),
       );
       travelRef.current = nextTravel;
-      setTravel(nextTravel);
+      const diameter =
+        handle.current?.querySelector<HTMLElement>(
+          '.slide-handle-face',
+        )?.offsetWidth;
+      if (diameter)
+        track.current?.style.setProperty(
+          '--roll-angle',
+          String((2 * nextTravel) / diameter) + 'rad',
+        );
       track.current?.style.setProperty(
         '--slide-offset',
         `${progressRef.current * nextTravel}px`,
@@ -198,30 +252,57 @@ export function NextLevelSlide({ ready, onNext, onProgress }: Props) {
     return () => cancelAnimationFrame(frame);
   }, [ready]);
 
-  const advance = async () => {
-    if (submitting.current) return;
+  // The last landing unlocks a tap. It never starts the following puzzle.
+  useEffect(() => {
+    if (phase !== 'resting' && phase !== 'error') return;
+    if (focusAfterArrival.current && document.activeElement === document.body)
+      nextButton.current?.focus({ preventScroll: true });
+    focusAfterArrival.current = false;
+  }, [phase]);
+
+  const reveal = async (playbackMs = 0, transferFocus = false) => {
+    // A successful pointerup clears capture while React still reports
+    // 'dragging'. The button starts at 'idle'. Never accept a held pointer.
+    if (
+      submitting.current ||
+      drag.current ||
+      (phase !== 'idle' && phase !== 'dragging')
+    )
+      return;
     submitting.current = true;
+    focusAfterArrival.current = transferFocus;
     try {
-      await settleAtEnd();
+      // Finish any trailing tile turns from a fast flick before moving
+      // the ball and the room together through the final few percent.
+      if (!playbackMs) await onCatchUp?.();
+      if (!mounted.current) return;
+      setPhase('settling');
+      await settleAtEnd(playbackMs);
       if (!mounted.current) return;
       setPhase('confirmed');
       haptic('next');
-      await new Promise((resolve) =>
-        window.setTimeout(resolve, CONFIRM_HOLD_MS),
-      );
-      if (!mounted.current) return;
-      setPhase('loading');
+      await onConfirmed?.();
+    } finally {
+      submitting.current = false;
+      if (mounted.current) setPhase('resting');
+    }
+  };
+  const continueLevel = async () => {
+    if (
+      !ready ||
+      submitting.current ||
+      (phase !== 'resting' && phase !== 'error')
+    )
+      return;
+    submitting.current = true;
+    focusAfterArrival.current = document.activeElement === nextButton.current;
+    setPhase('loading');
+    try {
       await onNext();
-      if (mounted.current) {
-        restingPhase.current = 'idle';
-        setPhase('handoff');
-      }
+      if (mounted.current) setPhase('handoff');
     } catch {
-      if (mounted.current) {
-        restingPhase.current = 'error';
-        setScrubProgress(0);
-        setPhase('error');
-      }
+      // A network retry should not replay the room or the jump sequence.
+      if (mounted.current) setPhase('error');
     } finally {
       submitting.current = false;
     }
@@ -231,11 +312,11 @@ export function NextLevelSlide({ ready, onNext, onProgress }: Props) {
       !armed ||
       !ready ||
       submitting.current ||
-      phase === 'returning' ||
+      phase !== 'idle' ||
       drag.current ||
       !event.isPrimary ||
       event.button !== 0 ||
-      travel <= 0
+      travelRef.current <= 0
     )
       return;
     event.preventDefault();
@@ -250,7 +331,7 @@ export function NextLevelSlide({ ready, onNext, onProgress }: Props) {
       id: event.pointerId,
       x: event.clientX,
       y: event.clientY,
-      travel,
+      travel: travelRef.current,
       target: event.currentTarget,
     };
     event.currentTarget.focus({ preventScroll: true });
@@ -278,43 +359,29 @@ export function NextLevelSlide({ ready, onNext, onProgress }: Props) {
       Math.abs(event.clientY - current.y) <= 80;
     if (completed) {
       releaseDragCapture();
-      void advance();
+      void reveal();
     } else cancelDrag(true);
   };
-  const label =
-    phase === 'loading'
-      ? 'Preparing…'
-      : phase === 'error'
-        ? 'Could not load level'
-        : 'Next level';
-  const caption =
-    phase === 'loading'
-      ? 'Your next territory'
-      : phase === 'error'
-        ? 'Slide to retry'
-        : progress >= THRESHOLD
-          ? 'Release to continue'
-          : 'Slide to continue';
+  const presented =
+    phase === 'resting' ||
+    phase === 'loading' ||
+    phase === 'error' ||
+    phase === 'handoff';
+  const locked = !armed || !ready || (phase !== 'idle' && phase !== 'dragging');
   return (
     <div
       ref={track}
       data-testid="next-level-slide"
       data-state={phase}
+      data-presented={presented || undefined}
       className={`next-level-slide ${ready ? 'is-ready' : ''}`}
       role="group"
-      aria-label="Next level"
+      aria-label="Level complete"
       aria-busy={phase === 'loading'}
-      style={
-        {
-          '--slide-offset': `${progress * travel}px`,
-          '--slide-progress': progress,
-        } as CSSProperties
-      }
     >
-      <div className="slide-track-fill" aria-hidden="true" />
+      <YarnTrail />
       <div className="slide-copy" aria-hidden="true">
-        <strong>{label}</strong>
-        <span>{caption}</span>
+        <strong>Roll to reveal the room</strong>
       </div>
       <ChevronRight
         className="slide-destination"
@@ -325,15 +392,8 @@ export function NextLevelSlide({ ready, onNext, onProgress }: Props) {
         ref={handle}
         className="slide-handle"
         aria-hidden="true"
-        data-progress={Math.round(progress * 100)}
-        data-disabled={
-          !armed ||
-          phase === 'returning' ||
-          phase === 'settling' ||
-          phase === 'confirmed' ||
-          phase === 'loading' ||
-          phase === 'handoff'
-        }
+        data-progress="0"
+        data-disabled={locked}
         onPointerDown={pointerDown}
         onPointerMove={pointerMove}
         onPointerUp={pointerUp}
@@ -345,36 +405,61 @@ export function NextLevelSlide({ ready, onNext, onProgress }: Props) {
         }}
         onContextMenu={(event) => event.preventDefault()}
       >
-        <span className="slide-handle-face" aria-hidden="true">
-          {phase === 'loading' ? (
-            <LoaderCircle className="slide-spinner" size={22} />
-          ) : (
-            <PawPrint className="slide-paw" size={23} />
-          )}
-        </span>
+        <span className="slide-handle-face" aria-hidden="true" />
       </div>
-      <button
-        type="button"
-        className="slide-assistive-action"
-        disabled={
-          !armed ||
-          !ready ||
-          phase === 'returning' ||
-          phase === 'settling' ||
-          phase === 'confirmed' ||
-          phase === 'loading' ||
-          phase === 'handoff'
-        }
-        onClick={() => void advance()}
-      >
-        {phase === 'error' ? 'Retry next level' : 'Continue to next level'}
-      </button>
+      {presented ? (
+        <button
+          ref={nextButton}
+          className="room-next"
+          type="button"
+          disabled={!ready || phase === 'loading' || phase === 'handoff'}
+          onClick={() => void continueLevel()}
+          onKeyDown={(event) => {
+            if (event.repeat && (event.key === 'Enter' || event.key === ' '))
+              event.preventDefault();
+          }}
+        >
+          {phase === 'loading' && !prepared ? (
+            <>
+              Preparing next level…{' '}
+              <LoaderCircle
+                className="slide-spinner"
+                size={20}
+                aria-hidden="true"
+              />
+            </>
+          ) : (
+            <>
+              <span>
+                {phase === 'error' ? 'Retry next level' : 'Next level'}
+              </span>
+              <ArrowRight size={21} strokeWidth={2.5} aria-hidden="true" />
+            </>
+          )}
+        </button>
+      ) : (
+        <button
+          type="button"
+          className="slide-assistive-action"
+          disabled={locked || phase === 'dragging'}
+          onClick={(event) =>
+            void reveal(
+              furnishedAt,
+              document.activeElement === event.currentTarget,
+            )
+          }
+        >
+          Reveal the room
+        </button>
+      )}
       <span className="sr-only" role="status">
         {phase === 'error'
-          ? 'Could not prepare the next territory. Slide again to retry.'
-          : phase === 'loading'
-            ? 'Preparing next level.'
-            : ''}
+          ? 'Could not prepare the next level. Try again.'
+          : phase === 'resting'
+            ? 'Room ready. Choose Next level when you are ready.'
+            : phase === 'loading'
+              ? 'Preparing next level.'
+              : ''}
       </span>
     </div>
   );

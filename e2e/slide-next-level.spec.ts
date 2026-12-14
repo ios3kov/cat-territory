@@ -1,7 +1,12 @@
 import { expect, type Page } from '@playwright/test';
 import { getLevel } from '../src/infiniteLevels';
-import { slideToNext } from './helpers/slide';
+import { duration as roomDuration } from '../src/room/jumps';
+import { continueFromRoom, slideToNext } from './helpers/slide';
 import { test, toggleCat } from './helpers/cat';
+
+// These end-to-end cases now include the real room reveal, the cat arrivals
+// and a separate handoff. Keep individual interaction deadlines unchanged.
+test.describe.configure({ timeout: 60000 });
 
 const slider = (page: Page) => page.locator('.slide-handle');
 const track = (page: Page) => page.getByTestId('next-level-slide');
@@ -69,7 +74,7 @@ async function win(
   await expect(slider(page)).toHaveAttribute('data-disabled', 'false');
 }
 
-test('victory slider matches one action button in height with a wider handle', async ({
+test('victory slider matches the action row with a round yarn handle', async ({
   page,
   isMobile,
 }, testInfo) => {
@@ -93,6 +98,11 @@ test('victory slider matches one action button in height with a wider handle', a
   ).toHaveCount(0);
   const after = (await track(page).boundingBox())!;
   const handle = (await slider(page).boundingBox())!;
+  const prompt = track(page).locator('.slide-copy strong');
+  await expect(prompt).toHaveText('Roll to reveal the room');
+  const label = (await prompt.boundingBox())!;
+  expect(label.x + label.width / 2).toBeCloseTo(after.x + after.width / 2, 0);
+  expect(label.x).toBeGreaterThan(handle.x + handle.width);
   expect(after.x).toBeCloseTo(beforeRow.x, 0);
   expect(after.width).toBeCloseTo(beforeRow.width, 0);
   expect(after.height).toBeCloseTo(beforeButton.height, 0);
@@ -100,7 +110,8 @@ test('victory slider matches one action button in height with a wider handle', a
     beforeRow.y + beforeRow.height / 2,
     0,
   );
-  expect(handle.width).toBeCloseTo(128, 0);
+  expect(handle.width).toBeGreaterThanOrEqual(44);
+  expect(Math.abs(handle.width - handle.height)).toBeLessThanOrEqual(4);
   expect(handle.height).toBeCloseTo(after.height, 0);
   await page.screenshot({
     path: testInfo.outputPath('victory-slide.png'),
@@ -130,21 +141,35 @@ test('keyboard and assistive users can continue without changing the drag contra
   isMobile,
 }) => {
   await win(page, isMobile);
-  const fallback = page.getByRole('button', { name: 'Continue to next level' });
+  const fallback = page.getByRole('button', { name: 'Reveal the room' });
   await expect(fallback).toHaveCount(1);
   await fallback.focus();
   await expect(fallback).toBeFocused();
   await page.keyboard.press('Enter');
+  const next = page.getByRole('button', { name: 'Next level', exact: true });
+  await expect(next).toBeFocused({ timeout: roomDuration + 2000 });
+  await next.press('Enter');
   await expect(page.getByRole('grid')).toHaveAttribute(
     'aria-label',
     /Puzzle level 2,/,
+    { timeout: roomDuration + 3000 },
   );
 });
 
-test('slider keeps both boards aligned with an 8% scrub gap and no post-slide redraw', async ({
+// Retain the published diagonal transition when the room art cannot decode.
+async function withoutRoomArt(page: Page) {
+  // Vite also imports the image URL as a JS module. Fail only the image.
+  await page.route(/\/living(?:-[^/]+)?\.avif(?:\?.*)?$/, (route) =>
+    route.request().resourceType() === 'image'
+      ? route.fulfill({ contentType: 'image/avif', body: 'invalid AVIF' })
+      : route.continue(),
+  );
+}
+test('without room art the slider keeps both boards aligned with an 8% scrub gap and no post-slide redraw', async ({
   page,
   isMobile,
 }) => {
+  await withoutRoomArt(page);
   await win(page, isMobile, 0, true);
   const oldLayer = page.locator('.board-transition-old-layer');
   const newLayer = page.locator('.board-transition-new-layer');
@@ -232,10 +257,11 @@ test('slider keeps both boards aligned with an 8% scrub gap and no post-slide re
   await reset();
 });
 
-test('releasing below the threshold animates the slider and board back to zero', async ({
+test('without room art releasing below the threshold animates the slider and board back to zero', async ({
   page,
   isMobile,
 }) => {
+  await withoutRoomArt(page);
   await win(page, isMobile, 0, true);
   const oldCells = page.locator('.board-transition-old-layer .cell');
   const bounds = (await track(page).boundingBox())!;
@@ -323,9 +349,11 @@ test('completed drag holds at the endpoint before the dock morphs back', async (
         state: slide.dataset.state ?? null,
         slider: Number(style.getPropertyValue('--slide-progress')),
         board: Number(
-          getComputedStyle(board).getPropertyValue(
-            '--level-transition-progress',
-          ),
+          board.hasAttribute('data-room-ready')
+            ? Number(board.querySelector('canvas')?.dataset.progress ?? 0) / 100
+            : getComputedStyle(board).getPropertyValue(
+                '--level-transition-progress',
+              ),
         ),
         transform: style.transform,
       });
@@ -338,6 +366,7 @@ test('completed drag holds at the endpoint before the dock morphs back', async (
   });
 
   await page.mouse.up();
+  await continueFromRoom(page);
   await expect(page.getByRole('grid')).toHaveAttribute(
     'aria-label',
     /Puzzle level 2,/,
@@ -396,7 +425,7 @@ test('completed drag holds at the endpoint before the dock morphs back', async (
   );
   expect(settlingSamples.length).toBeGreaterThan(0);
   for (const sample of settlingSamples)
-    expect(Math.abs(sample.slider - sample.board)).toBeLessThan(0.000001);
+    expect(Math.abs(sample.slider - sample.board)).toBeLessThan(0.006);
 });
 
 test('tap, edge clicks, short drags, backtracking and extra keys cannot advance', async ({
@@ -501,7 +530,7 @@ for (const interrupt of ['cancel', 'lost-capture', 'blur', 'resize'] as const) {
   });
 }
 
-test('a native touch drag follows the finger and releases to the next level', async ({
+test('a native touch drag reveals a room and waits for a separate tap', async ({
   page,
   browserName,
   isMobile,
@@ -536,6 +565,7 @@ test('a native touch drag follows the finger and releases to the next level', as
     type: 'touchEnd',
     touchPoints: [],
   });
+  await page.getByRole('button', { name: 'Next level', exact: true }).tap();
   await expect(page.getByRole('grid')).toHaveAttribute(
     'aria-label',
     /Puzzle level 2,/,
@@ -543,7 +573,7 @@ test('a native touch drag follows the finger and releases to the next level', as
   await cdp.detach();
 });
 
-test('slow generation keeps the solved board; failure retries in the slider without duplicate requests', async ({
+test('slow generation keeps the solved board; failure retries from the finished room without duplicate requests', async ({
   page,
   isMobile,
 }) => {
@@ -583,10 +613,10 @@ test('slow generation keeps the solved board; failure retries in the slider with
     }),
   );
   await expect(track(page)).toHaveAttribute('data-state', 'error');
-  await expect(track(page)).toContainText('Slide to retry');
-  await expect(slider(page)).toHaveAttribute('data-disabled', 'false');
-  await page.waitForTimeout(350);
-  await slideToNext(page);
+  await expect(slider(page)).toHaveAttribute('data-disabled', 'true');
+  await page
+    .getByRole('button', { name: 'Retry next level', exact: true })
+    .click();
   await expect(track(page)).toHaveAttribute('data-state', 'loading');
   expect(await page.evaluate(() => (window as any).__workerCalls)).toBe(2);
   await page.evaluate(
@@ -628,8 +658,9 @@ test('small 10x10 victory fits and reduced motion removes transition delays', as
     .locator('.action-row button')
     .first()
     .boundingBox())!;
-  expect(b.width).toBeCloseTo(128, 0);
-  expect(b.height).toBeCloseTo(42, 0);
+  expect(b.width).toBeGreaterThanOrEqual(44);
+  expect(b.height).toBeGreaterThanOrEqual(44);
+  expect(Math.abs(b.width - b.height)).toBeLessThanOrEqual(4);
   expect(compactTrack.height).toBeCloseTo(compactButton.height, 0);
   expect(b.height).toBeCloseTo(compactTrack.height, 0);
   await expect(slider(page)).toHaveCSS('transition-duration', '0s');

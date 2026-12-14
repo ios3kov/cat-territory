@@ -36,7 +36,15 @@ async function startAlmostWon(page: Page) {
 test('achievement unlocks stay in the header and never cover the game', async ({
   page,
 }) => {
+  // Inspect the 700ms announcement under a deterministic clock. A slow
+  // renderer can otherwise miss the entire interval between two queries.
+  await page.clock.install();
   await startAlmostWon(page);
+  await expect(page.getByRole('grid')).not.toHaveClass(/board-assembling/);
+  const now = await page.evaluate(() => Date.now());
+  await page.clock.setFixedTime(now);
+  await page.clock.pauseAt(now);
+  await page.clock.setSystemTime(now);
   await page
     .locator(`[data-cell-index="${levelOne.solutionCells.at(-1)!}"]`)
     .click({ button: 'right' });
@@ -58,6 +66,8 @@ test('achievement unlocks stay in the header and never cover the game', async ({
   await expect(page.getByRole('grid')).toBeVisible();
   await expect(page.getByRole('dialog')).toHaveCount(0);
 
+  await page.clock.runFor(720);
+  await page.clock.resume();
   await expect(page.locator('.slide-handle')).toHaveAttribute(
     'data-disabled',
     'false',

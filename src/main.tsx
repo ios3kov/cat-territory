@@ -2,7 +2,7 @@ import { LoadingTerritory, TerritoryBoundary } from './LoadingTerritory';
 import { StrictMode, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App';
-import { GameOwnership } from './GameOwnership';
+import { GameOwnership } from './GameOwnership.tsx';
 import { installAudioUnlock } from './audio';
 import { removeRetiredModeSaves } from './storageMigration';
 import { installServiceWorkerUpdates } from './serviceWorkerUpdates';
@@ -11,6 +11,7 @@ import './round2.css';
 import './autoX.css';
 import './nextLevelSlide.css';
 import './achievementFeedback.css';
+import './attic/attic.css';
 removeRetiredModeSaves();
 installAudioUnlock();
 const syncPageVisibility = () =>

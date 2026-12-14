@@ -502,9 +502,18 @@ test('F02 re-reads the saved game after a cached-page lifecycle', async ({
   const other = await context.newPage();
   await other.goto('/');
   await expect(other.getByRole('grid').locator('.live-cat')).toHaveCount(1);
-  await other
-    .locator(`[data-cell-index="${first.solutionCells[1]}"]`)
-    .press('c');
+  // Freeze autosave. Both moves must be visible in the owning tab and
+  // the handoff alone must transfer the second move back to the cached page.
+  await other.clock.install();
+  const now = await other.evaluate(() => Date.now());
+  await other.clock.setFixedTime(now);
+  await other.clock.pauseAt(now);
+  await other.clock.setSystemTime(now);
+  const second = other.locator(`[data-cell-index="${first.solutionCells[1]}"]`);
+  await second.focus();
+  await expect(second).toBeFocused();
+  await second.press('c');
+  await expect(other.getByRole('grid').locator('.live-cat')).toHaveCount(2);
   await page.evaluate(() =>
     window.dispatchEvent(
       new PageTransitionEvent('pageshow', { persisted: true }),

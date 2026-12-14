@@ -2,6 +2,10 @@ import { expect, test } from '@playwright/test';
 import { levelData } from './helpers/generatedLevel';
 import { slideToNext } from './helpers/slide';
 
+// These end-to-end cases now include the real room reveal, the cat arrivals
+// and a separate handoff. Keep individual interaction deadlines unchanged.
+test.describe.configure({ timeout: 60000 });
+
 const first = levelData(0),
   second = levelData(1);
 

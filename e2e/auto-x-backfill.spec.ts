@@ -75,6 +75,11 @@ test('enabling Auto X fills around all existing cats and one Undo restores the b
   await placeCat(page, FIRST_TWO[1], isMobile);
   for (const index of MANUAL_CELLS)
     await page.locator(`[data-cell-index="${index}"]`).click();
+  // A single tap commits after the double-tap window. Take the snapshot
+  // of the committed marks, not the frame between down and confirmation.
+  await expect
+    .poll(() => markedCells(page))
+    .toEqual([...MANUAL_CELLS].sort((a, b) => a - b));
   const before = await readBoard(page);
   await toggle(page).click();
   await expect(toggle(page)).toHaveAttribute('aria-pressed', 'true');

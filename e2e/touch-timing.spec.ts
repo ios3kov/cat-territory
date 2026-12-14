@@ -98,6 +98,35 @@ for (const gap of [69, 70, 240, 241]) {
   });
 }
 
+test('the first contact does not paint or erase an X during a double tap', async ({
+  page,
+}) => {
+  const cell = page.locator(`[data-cell-index="${data.solutionCells[0]}"]`);
+  const mark = cell.locator('.mark-x:not(.erase-ghost)');
+  const undo = page.getByRole('button', { name: 'Undo', exact: true });
+  await page.clock.pauseAt(new Date(Date.now() + 500));
+  await cell.tap();
+  await page.clock.runFor(200);
+  await expect(mark).toHaveCount(0);
+  await expect(undo).toBeDisabled();
+  await cell.tap();
+  await page.clock.runFor(500);
+  await expect(cell.locator('.live-cat')).toHaveCount(1);
+  await undo.click();
+  await expect(mark).toHaveCount(0);
+  await cell.tap();
+  await page.clock.runFor(500);
+  await expect(mark).toHaveCount(1);
+  await cell.tap();
+  await page.clock.runFor(150);
+  await expect(mark).toHaveCount(1);
+  await cell.tap();
+  await page.clock.runFor(500);
+  await expect(cell.locator('.live-cat')).toHaveCount(1);
+  await undo.click();
+  await expect(mark).toHaveCount(1);
+});
+
 test('native helper checks placement, removal and transient mistakes before resuming timers', async ({
   page,
 }) => {
@@ -126,4 +155,37 @@ test('native helper checks placement, removal and transient mistakes before resu
   expectNativePair(touches.slice(4, 6), data.wrongCell, 100);
   const mouse = samples.findLast((sample) => sample.pointerType === 'mouse')!;
   expect(touches[4].time - mouse.time).toBeGreaterThanOrEqual(300);
+});
+
+test('an update saves a released single tap once even before the double-tap deadline', async ({
+  page,
+}) => {
+  const index = data.wrongCell;
+  const cell = page.getByRole('gridcell').nth(index);
+  const now = await page.evaluate(() => Date.now());
+  await page.clock.setFixedTime(now);
+  await page.clock.pauseAt(now);
+  await page.clock.setSystemTime(now);
+  await cell.tap();
+  await page.clock.runFor(100);
+  await expect(cell).toHaveAttribute('aria-label', /empty/);
+  const read = () =>
+    page.evaluate((key) => {
+      window.dispatchEvent(
+        new Event('cat-territory:before-update', { cancelable: true }),
+      );
+      const raw = localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : null;
+    }, data.sessionKey);
+  const saved = await read();
+  expect(saved?.board[index]).toBe(1);
+  expect(saved.history).toHaveLength(1);
+  await page.clock.runFor(600);
+  await expect(cell).toHaveAttribute('aria-label', /marked X/);
+  expect((await read()).history).toEqual(saved.history);
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(cell).toHaveAttribute('aria-label', /empty/);
+  await expect(
+    page.getByRole('button', { name: 'Undo', exact: true }),
+  ).toBeDisabled();
 });

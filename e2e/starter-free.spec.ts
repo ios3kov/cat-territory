@@ -172,8 +172,16 @@ test('saved generated games retain moves and Undo; restart is empty', async ({
   await expect(
     page.getByRole('button', { name: 'Automatic X marks off' }),
   ).toBeVisible();
+  // Slow WebKit rendering must not turn a two-tap test into two
+  // separate arm attempts. The expiry boundary is covered in refactor.spec.
+  const now = await page.evaluate(() => Date.now());
+  await page.clock.setFixedTime(now);
+  await page.clock.pauseAt(now);
+  await page.clock.setSystemTime(now);
   await page.getByRole('button', { name: 'Restart', exact: true }).click();
+  await page.clock.runFor(350);
   await page.getByRole('button', { name: 'Restart?', exact: true }).click();
+  await page.clock.resume();
   await expectEmpty(page);
   await page.reload();
   await expectEmpty(page);

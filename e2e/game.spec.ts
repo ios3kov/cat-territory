@@ -28,7 +28,7 @@ test.describe('CAT TERRITORY production flows', () => {
   test('core controls and wrong-cat feedback', async ({ page }) => {
     await seedLevel(page);
     await page.goto('/');
-    await expect(page.getByText(/Level 1 ·/)).toBeVisible();
+    await expect(page.getByText('Level 1', { exact: true })).toBeVisible();
     await expect(
       page.getByRole('img', { name: '0 of 3 mistakes' }),
     ).toBeVisible();
@@ -203,7 +203,7 @@ test.describe('CAT TERRITORY production flows', () => {
     );
     await expect(page.locator('.slide-handle')).toHaveCount(1);
     await slideToNext(page);
-    await expect(page.getByText(/Level 2 ·/)).toBeVisible();
+    await expect(page.getByText('Level 2', { exact: true })).toBeVisible();
   });
 
   test('territories map one-to-one to deterministic colors', async ({
