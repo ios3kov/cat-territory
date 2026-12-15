@@ -1,5 +1,5 @@
 import { decorate } from './accents';
-import { atlas, type Furnishing, type Item } from './atlas';
+import { artWidth, atlas, type Furnishing, type Item } from './atlas';
 type Pair = [number, number];
 type Kind = 'seat' | 'wood' | 'plant' | 'rug' | 'lamp' | 'decor';
 export type Piece = {
@@ -15,7 +15,8 @@ export type Piece = {
 // Use the same proportional fit in the renderer and grid checks.
 export function artSize(p: Piece) {
   const { item, kind } = p;
-  const [, , sw, sh] = atlas[item];
+  const sw = artWidth(item),
+    sh = atlas[item][3];
   const padding =
     kind === 'decor'
       ? item === 'novel'

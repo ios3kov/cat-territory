@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { castCats, decorate, puzzleCoats } from '../src/room/accents';
 import { artSize, isTable, planRoom } from '../src/room/plan';
 import { createTurns } from '../src/room/turns';
+import { roomPixels } from '../src/room/stage';
 import {
   followRoll,
   halfTurn,
@@ -56,7 +57,31 @@ test('the two faces of each tile share an edge on the entire turn', () => {
   );
 });
 
-test('scrubbing keeps the same tiles and only moves marks in the wave', () => {
+test('the ridge rises into the light and settles back into the floor', () => {
+  const sample = (fraction: number) => {
+    const pose = tileTurn(0.4 + (2 * fraction - 1) * halfTurn, 0.4);
+    if (typeof pose === 'string') throw Error('Expected a rotating tile');
+    return pose;
+  };
+  const start = sample(0.01),
+    peak = sample(0.5),
+    end = sample(0.99);
+  expect(peak.height).toBeGreaterThan(1.1);
+  expect(start.height).toBeCloseTo(1, 2);
+  expect(end.height).toBeCloseTo(1, 2);
+  expect(start.shade).toBeGreaterThan(peak.shade);
+  expect(peak.shade).toBeGreaterThan(end.shade);
+  expect(sample(0.38).glint).toBeGreaterThan(0.3);
+  expect(end.glint).toBeCloseTo(0, 3);
+});
+
+test('room textures retain phone pixel density within the canvas budget', () => {
+  expect(roomPixels(350, 3)).toBe(1050);
+  expect(roomPixels(375, 2)).toBe(750);
+  expect(roomPixels(512, 3)).toBe(1280);
+});
+
+test('scrubbing keeps the same tiles and only animates cells in the wave', () => {
   for (const n of [5, 6, 7, 8, 9, 10]) {
     const cells = Array.from({ length: n * n }, (_, i) => {
       const style = new Map([
@@ -90,9 +115,14 @@ test('scrubbing keeps the same tiles and only moves marks in the wave', () => {
     const states = new Set(cells.map((c) => c.dataset.turn));
     expect(states).toEqual(new Set([undefined, 'floor', 'moving']));
     for (const cell of cells) {
-      expect(cell.values.has('--token-turn')).toBe(
-        cell.dataset.turn === 'moving',
-      );
+      for (const key of [
+        '--token-turn',
+        '--seam',
+        '--shade',
+        '--glint',
+        '--rise',
+      ])
+        expect(cell.values.has(key)).toBe(cell.dataset.turn === 'moving');
     }
     turns.sync(1, false);
     expect(cells.every((c) => c.dataset.turn === 'floor')).toBe(true);
@@ -450,6 +480,21 @@ test('the slider controls the room, then releasing it starts the cats', async ({
   await expect(grid.locator('.live-cat:visible').first()).toBeVisible();
   await move(0.5);
   await expect(grid).toHaveAttribute('data-rolling', 'true');
+  const faces = await grid
+    .locator('[data-turn="moving"]')
+    .first()
+    .evaluate((tile) =>
+      ['::before', '::after'].map((selector) => {
+        const style = getComputedStyle(tile, selector);
+        return [style.transform, style.backgroundImage, style.boxShadow];
+      }),
+    );
+  for (const [projection, light, shadow] of faces) {
+    expect(projection).toContain('matrix3d');
+    expect(light).toContain('linear-gradient');
+    expect(shadow).not.toBe('none');
+  }
+  expect(faces[0][1]).not.toBe(faces[1][1]);
   const heads = grid.locator('.live-cat');
   const headsOpaque = () =>
     heads.evaluateAll((nodes) =>

@@ -57,6 +57,27 @@ export const atlas = {
   sienna: [1228, 2202, 396, 160],
 } as const;
 export type Item = keyof typeof atlas;
+
+// Measured in atlas pixels. Only the plain upholstery can widen. The arms,
+// centre piping, throw and tuft buttons keep their original proportions.
+type Band = readonly [from: number, to: number, extra: number];
+export const sofaBands: Partial<Record<Item, readonly Band[]>> = {
+  spruce: [
+    [62, 150, 35],
+    [198, 286, 33],
+  ],
+  moss: [
+    [132, 174, 26],
+    [208, 248, 18],
+    [275, 308, 18],
+  ],
+};
+
+export function artWidth(item: Item) {
+  const added = sofaBands[item]?.reduce((sum, band) => sum + band[2], 0);
+  return atlas[item][2] + (added ?? 0);
+}
+
 export const coats = [
   'ginger',
   'silver',

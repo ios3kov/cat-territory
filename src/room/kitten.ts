@@ -270,8 +270,9 @@ function drawKitten(g: Ctx, c: Jump, m: Motion, heads: Source) {
 }
 
 export function kitten(c: Jump, heads: Source, shadow: Source) {
-  const frame = surface(192, 192, () => {});
+  const frame = surface(288, 288, () => {});
   const ctx = frame.getContext('2d')!;
+  ctx.imageSmoothingQuality = 'high';
   let resting = false;
   return (g: Ctx, time: number, step: number) => {
     const m = jumpAt(c, time);
@@ -294,7 +295,7 @@ export function kitten(c: Jump, heads: Source, shadow: Source) {
     g.scale(c.mirror ? -unit : unit, unit);
     // A single sampling path prevents a sharpness change on the final frame.
     if (!resting || m.tail < 1) {
-      ctx.setTransform(1.6, 0, 0, 1.6, 96, 96);
+      ctx.setTransform(2.4, 0, 0, 2.4, 144, 144);
       ctx.clearRect(-60, -60, 120, 120);
       drawKitten(ctx, c, m, heads);
       resting = m.tail === 1;

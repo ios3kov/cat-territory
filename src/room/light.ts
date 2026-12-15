@@ -34,6 +34,11 @@ export function tileTurn(p: number, at: number) {
     turn,
     seam,
     lift,
+    // The window is above and to the right. As the old face turns away
+    // a narrow reflection crosses it. The incoming face starts in shade.
+    shade: 0.58 * (1 - s) + 0.14 * lift,
+    glint: 0.36 * Math.pow(Math.max(0, Math.cos(2 * (rad - 0.51))), 8),
+    height: 1 + 0.17 * lift,
     frontScale: 1 / (c + 0.7 * s),
     backScale: 1 / (s + 0.7 * c),
     headY: 126 * duck - 7 * peek,

@@ -6,7 +6,7 @@ import { followRoll } from './light';
 import type { createPainter } from './paint';
 import { createTurns } from './turns';
 import { duration, roomTime } from './jumps';
-import { field } from './stage';
+import { roomPixels } from './stage';
 import './room.css';
 
 async function load(url: string) {
@@ -191,13 +191,11 @@ export function RoomReveal({ board, level, levelIndex, control }: Props) {
       const resize = () => {
         const width = grid.clientWidth;
         if (!width || skipped) return;
-        const px = Math.min(
-          field,
-          Math.round(width * Math.min(2, Math.max(devicePixelRatio, 1.5))),
-        );
+        const px = roomPixels(width, devicePixelRatio);
         if (paint && canvas.width === px) return;
         cancelAnimationFrame(frame);
         canvas.width = canvas.height = px;
+        ctx.imageSmoothingQuality = 'high';
         paint = images.renderer.createPainter(
           ctx,
           images.furniture,

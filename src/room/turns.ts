@@ -1,5 +1,18 @@
 import { lightAt, tileTurn, waveEnd } from './light';
 
+const turnStyles = [
+  '--token-turn',
+  '--seam',
+  '--angle',
+  '--front-scale',
+  '--back-scale',
+  '--rise',
+  '--shade',
+  '--glint',
+  '--lift',
+  '--duck',
+];
+
 // Move the original marks, never a canvas approximation of the board.
 // A cell outside the wave gets no writes until the wave reaches it.
 export function createTurns(grid: HTMLElement, n: number) {
@@ -30,12 +43,25 @@ export function createTurns(grid: HTMLElement, n: number) {
       const pose = tileTurn(p, at);
       const state = typeof pose === 'string' ? pose : 'moving';
       if (tile.state !== state) {
-        if (tile.state === 'moving') cell.style.removeProperty('--token-turn');
+        if (tile.state === 'moving')
+          for (const key of turnStyles) cell.style.removeProperty(key);
         if (state === 'puzzle') delete cell.dataset.turn;
         else cell.dataset.turn = state;
         tile.state = state;
       }
       if (typeof pose === 'string') continue;
+      // Only the two moving faces project out of the board. Both pivot
+      // about the same ridge, measured in the original cell coordinates.
+      const style = cell.style;
+      style.setProperty('--seam', `${pose.seam * 100}%`);
+      style.setProperty('--angle', `${pose.turn * 90}deg`);
+      style.setProperty('--front-scale', String(pose.frontScale));
+      style.setProperty('--back-scale', String(pose.backScale));
+      style.setProperty('--rise', String(pose.height));
+      style.setProperty('--shade', String(pose.shade));
+      style.setProperty('--glint', String(pose.glint));
+      style.setProperty('--lift', String(pose.lift));
+      if (cat) style.setProperty('--duck', `${Math.max(0, pose.headY - 4)}%`);
       // The kitten ducks into its own cell without fading. The stitch
       // folds to the right edge of its tile (each stitch is 45% wide).
       const motion = cat

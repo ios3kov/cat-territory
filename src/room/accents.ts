@@ -1,4 +1,4 @@
-import { atlas, coats, type Coat, type Detail } from './atlas';
+import { artWidth, atlas, coats, type Coat, type Detail } from './atlas';
 import type { Piece } from './plan';
 
 // One cat per row. A fixed permutation keeps the same identities when scrubbing or resizing.
@@ -95,7 +95,8 @@ export function decorate(p: Piece, index: number, board: readonly number[]) {
     after: number,
   ) {
     const n = Math.sqrt(board.length);
-    const [, , sw, sh] = atlas[p.item];
+    const sw = artWidth(p.item),
+      sh = atlas[p.item][3];
     const scale = Math.min(p.w / sw, p.h / sh);
     const cx = p.x + (x - 0.5) * sw * scale,
       cy = p.y + (y - 0.5) * sh * scale;
@@ -185,6 +186,11 @@ export function decorate(p: Piece, index: number, board: readonly number[]) {
       pillow('roundPillow', 0.68, 0.514, 0.194, -0.1, 343);
       break;
     case 'spruce':
+      if (!pillow(cushion, 0.313, 0.554, 0.225, -0.213, 392))
+        pillow(cushion, 0.32, 0.681, 0.19, -0.15, 392);
+      if (!pillow(cushions[(style + 1) % 4], 0.687, 0.554, 0.214, 0.17, 568))
+        pillow(cushions[(style + 1) % 4], 0.665, 0.462, 0.185, 0.172, 568);
+      break;
     case 'linen':
     case 'sunset':
       if (!pillow(cushion, 0.251, 0.524, 0.27, -0.213, 392))
@@ -196,7 +202,7 @@ export function decorate(p: Piece, index: number, board: readonly number[]) {
       pillow('sprigPillow', 0.253, 0.536, 0.25, -0.176, 440);
       break;
     case 'moss':
-      pillow('stripePillow', 0.73, 0.536, 0.256, 0.19, 410);
+      pillow('stripePillow', 0.704, 0.536, 0.22, 0.19, 410);
       break;
     case 'leather':
     case 'cream':

@@ -78,6 +78,45 @@ test('idle cats have distinct motion and restore after a hidden tab suspends', a
   );
   expect(new Set(motion.map((m) => m.name)).size).toBe(3);
   expect(motion.every((m) => m.changed)).toBe(true);
+  const portraits = page.locator('.live-cat .cat-head-turn');
+  await expect(portraits).toHaveCount(3);
+  await expect(portraits.locator('.cat-lid')).toHaveCount(6);
+  const poses = await portraits.evaluateAll((heads) => {
+    function at(node: Element, t: number) {
+      const animation = node.getAnimations()[0];
+      const { duration, delay } = animation.effect!.getTiming();
+      animation.pause();
+      // Sample one complete period past zero, independent of the cat's phase.
+      animation.currentTime = delay! + Number(duration) * (1 + t);
+      const style = getComputedStyle(node);
+      return { transform: style.transform, clip: style.clipPath };
+    }
+    return heads.map((head) => {
+      const muzzle = head.querySelector('.cat-muzzle')!;
+      const blinks = [...muzzle.querySelectorAll('.cat-lid')].every((lid) => {
+        const peeking = lid.classList.contains('cat-peek');
+        const open = at(lid, 0);
+        const shut = at(lid, peeking ? 0.18 : 0.6);
+        return peeking
+          ? open.transform !== shut.transform
+          : open.clip !== shut.clip;
+      });
+      const neutral = head.getBoundingClientRect();
+      const left = at(head, 0.18);
+      at(muzzle, 0.18);
+      const x = muzzle.getBoundingClientRect().x;
+      const right = at(head, 0.66);
+      at(muzzle, 0.66);
+      return {
+        duration: getComputedStyle(head).animationDuration,
+        turns: left.transform !== right.transform,
+        shifts: muzzle.getBoundingClientRect().x - x > neutral.width * 0.05,
+        blinks,
+      };
+    });
+  });
+  expect(new Set(poses.map((p) => p.duration)).size).toBe(3);
+  expect(poses.every((p) => p.turns && p.shifts && p.blinks)).toBe(true);
   await page.screenshot({ path: testInfo.outputPath('cats-and-colors.png') });
   await page.evaluate(() => {
     Object.defineProperty(document, 'visibilityState', {
@@ -98,10 +137,28 @@ test('idle cats have distinct motion and restore after a hidden tab suspends', a
   await expect(bodies).toHaveCount(3);
   for (const body of await bodies.all())
     await expect(body).toHaveCSS('animation-play-state', 'running');
+  const layers = page.locator('.cat-head-turn, .cat-muzzle, .cat-lid');
+  const states = () =>
+    layers.evaluateAll((nodes) => [
+      ...new Set(nodes.map((n) => getComputedStyle(n).animationPlayState)),
+    ]);
+  await expect(layers).toHaveCount(12);
+  expect(await states()).toEqual(['running']);
+  const cells = page.locator('.cell:has(.live-cat)');
+  await cells.evaluateAll((nodes) =>
+    nodes.forEach((n) => n.setAttribute('data-turn', 'moving')),
+  );
+  expect(await states()).toEqual(['paused']);
+  await cells.evaluateAll((nodes) =>
+    nodes.forEach((n) => n.removeAttribute('data-turn')),
+  );
+  expect(await states()).toEqual(['running']);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await expect(bodies).toHaveCount(3);
   for (const body of await bodies.all())
     await expect(body).toHaveCSS('animation-name', 'none');
+  await expect(page.locator('.cat-muzzle:visible')).toHaveCount(0);
+  await expect(portraits.first()).toHaveCSS('animation-name', 'none');
 });
 
 test('winning cat animates in the result and respects reduced motion', async ({
@@ -120,6 +177,7 @@ test('winning cat animates in the result and respects reduced motion', async ({
     await page.waitForTimeout(450);
   }
   const body = page.locator('.board .celebrating-cat .cat-idle-body').first();
+  await expect(page.locator('.celebrating-cat .cat-muzzle')).toHaveCount(0);
   await expect(body).toHaveCSS('animation-name', 'cat-victory');
   const changed = await body.evaluate((el) => {
     const a = el.getAnimations()[0];
