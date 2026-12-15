@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, test as nativeTest, type Page } from '@playwright/test';
 import { getLevel } from '../src/infiniteLevels';
 import { duration as roomDuration } from '../src/room/jumps';
 import { continueFromRoom, rollYarn, slideToNext } from './helpers/slide';
@@ -136,33 +136,37 @@ test('victory slider matches the action row with a round yarn handle', async ({
   );
 });
 
-test('keyboard and assistive users can continue without changing the drag contract', async ({
-  page,
-  isMobile,
-}) => {
-  await win(page, isMobile);
-  const fallback = page.getByRole('button', { name: 'Reveal the room' });
-  await expect(fallback).toHaveCount(1);
-  await fallback.focus();
-  await expect(fallback).toBeFocused();
-  await page.keyboard.press('Enter');
-  const next = page.getByRole('button', { name: 'Next level', exact: true });
-  // The action is mounted only after the last landing. Check the two
-  // animation stages separately from focus transfer, on the real frame clock.
-  await expect(track(page)).toHaveAttribute(
-    'data-state',
-    /^(confirmed|resting)$/,
-  );
-  await expect(track(page)).toHaveAttribute('data-state', 'resting');
-  await expect(next).toBeVisible();
-  await expect(next).toBeFocused();
-  await next.press('Enter');
-  await expect(page.getByRole('grid')).toHaveAttribute(
-    'aria-label',
-    /Puzzle level 2,/,
-    { timeout: roomDuration + 3000 },
-  );
-});
+// The touch fixture installs a simulated frame clock for paired taps. Keep
+// this entire keyboard path on the browser clock, including the winning key.
+nativeTest(
+  'keyboard and assistive users can continue without changing the drag contract',
+  async ({ page }) => {
+    const cells = await start(page, 0, true);
+    await page.locator(`[data-cell-index="${cells.at(-1)!}"]`).press('c');
+    await expect(slider(page)).toHaveAttribute('data-disabled', 'false');
+    const fallback = page.getByRole('button', { name: 'Reveal the room' });
+    await expect(fallback).toHaveCount(1);
+    await fallback.focus();
+    await expect(fallback).toBeFocused();
+    await page.keyboard.press('Enter');
+    const next = page.getByRole('button', { name: 'Next level', exact: true });
+    // The action is mounted only after the last landing. Check the two
+    // animation stages separately from focus transfer, on the real frame clock.
+    await expect(track(page)).toHaveAttribute(
+      'data-state',
+      /^(confirmed|resting)$/,
+    );
+    await expect(track(page)).toHaveAttribute('data-state', 'resting');
+    await expect(next).toBeVisible();
+    await expect(next).toBeFocused();
+    await next.press('Enter');
+    await expect(page.getByRole('grid')).toHaveAttribute(
+      'aria-label',
+      /Puzzle level 2,/,
+      { timeout: roomDuration + 3000 },
+    );
+  },
+);
 
 // Missing or slow artwork must never expose the next puzzle while scrubbing.
 async function withoutRoomArt(page: Page) {

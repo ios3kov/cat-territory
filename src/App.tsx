@@ -175,7 +175,9 @@ function App() {
     if (next) game.gestures.fillExistingSmartMarks();
     playSound('ui');
   };
-  const open = (setter: (v: boolean) => void) => {
+  const dialogOpener = useRef<HTMLButtonElement | null>(null);
+  const open = (button: HTMLButtonElement, setter: (v: boolean) => void) => {
+    dialogOpener.current = button;
     playSound('uiOpen');
     setter(true);
   };
@@ -184,6 +186,13 @@ function App() {
     setter(false);
   };
   const blocking = showRules || showAchievements;
+  // The trigger is available even if the player cancels during loading.
+  // Wait until the game is no longer inert before returning focus.
+  useLayoutEffect(() => {
+    if (blocking) return;
+    dialogOpener.current?.focus({ preventScroll: true });
+    dialogOpener.current = null;
+  }, [blocking]);
   const hintText = game.hintInfo
     ? game.hintRevealed
       ? game.hintInfo.reason
@@ -327,7 +336,9 @@ function App() {
             </button>
             <button
               className={`icon-button quiet-icon-button achievement-button ${achievementNotice ? 'achievement-attention' : ''}`}
-              onClick={() => open(setShowAchievements)}
+              onClick={(event) =>
+                open(event.currentTarget, setShowAchievements)
+              }
               aria-label={`Progress and achievements, ${game.achievementCount} unlocked${achievementNotice ? ', new achievement' : ''}`}
             >
               <Trophy size={19} />
@@ -339,7 +350,7 @@ function App() {
             </button>
             <button
               className="icon-button quiet-icon-button"
-              onClick={() => open(setShowRules)}
+              onClick={(event) => open(event.currentTarget, setShowRules)}
               aria-label="How to play"
             >
               <CircleHelp size={19} />

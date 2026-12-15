@@ -1,5 +1,5 @@
 import { AchievementIcon } from './AchievementIcon';
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import {
   Check,
   ChevronLeft,
@@ -48,25 +48,13 @@ export function trapTabKey(
     first.focus();
   }
 }
-function useDialogFocus(onClose: () => void, fallbackSelector: string) {
+function useDialogFocus(onClose: () => void) {
   const dialogRef = useRef<HTMLElement>(null),
-    closeRef = useRef<HTMLButtonElement>(null),
-    previousFocusRef = useRef<HTMLElement | null>(
-      document.activeElement instanceof HTMLElement
-        ? document.activeElement
-        : null,
-    );
-  useEffect(() => {
-    closeRef.current?.focus();
-    const previous = previousFocusRef.current;
-    return () => {
-      const target =
-        previous && previous !== document.body && document.contains(previous)
-          ? previous
-          : document.querySelector<HTMLElement>(fallbackSelector);
-      target?.focus();
-    };
-  }, [fallbackSelector]);
+    closeRef = useRef<HTMLButtonElement>(null);
+  // Escape bubbles from the focused control. Focus it before the first paint.
+  useLayoutEffect(() => {
+    closeRef.current?.focus({ preventScroll: true });
+  }, []);
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.key === 'Escape') {
       event.preventDefault();
@@ -88,7 +76,7 @@ function RuleSample({ pattern }: { pattern: string }) {
 }
 
 export function RulesDialog({ onClose }: RulesProps) {
-  const dialog = useDialogFocus(onClose, 'button[aria-label="How to play"]');
+  const dialog = useDialogFocus(onClose);
   const [showMore, setShowMore] = useState(false);
   return (
     <div className="overlay" role="presentation" onClick={onClose}>
@@ -249,10 +237,7 @@ function Records({ stats }: { stats: PlayerStats }) {
   );
 }
 export function AchievementsDialog({ onClose }: AchievementsProps) {
-  const dialog = useDialogFocus(
-    onClose,
-    'button[aria-label^="Progress and achievements"]',
-  );
+  const dialog = useDialogFocus(onClose);
   const [view, setView] = useState<'overview' | 'all'>('overview');
   const previousViewRef = useRef(view),
     backRef = useRef<HTMLButtonElement>(null),
@@ -279,7 +264,7 @@ export function AchievementsDialog({ onClose }: AchievementsProps) {
     playSound('ui');
     setView(next);
   }
-  useEffect(() => {
+  useLayoutEffect(() => {
     const previous = previousViewRef.current;
     if (previous === view) return;
     if (view === 'all') backRef.current?.focus();
