@@ -84,6 +84,7 @@ export function RoomReveal({
       target = progress,
       lastFrame = 0;
     let releasedAt: number | null = null;
+    let movedAt: number | null = null;
     let lockedAt: number | null = null;
     let caughtUp: (() => void) | undefined;
     let finish: (() => void) | undefined;
@@ -105,6 +106,7 @@ export function RoomReveal({
             target,
             now - lastFrame,
             releasedAt === null ? 0 : now - releasedAt,
+            movedAt === null ? 0 : now - movedAt,
           );
       lastFrame = now;
       if (finish && lockedAt === null && progress === 1) lockedAt = now;
@@ -162,6 +164,7 @@ export function RoomReveal({
         const inSync = progress === target;
         const returning = next < target;
         target = next;
+        movedAt = performance.now();
         releasedAt = null;
         lockedAt = null;
         // The slider already runs on the frame clock during playback.

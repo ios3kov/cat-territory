@@ -375,3 +375,9 @@ A stable clock reader calculates elapsed time at every save. Victory stops the c
 - Reproduced the missing result in 7 of 8 Chromium runs with a frozen test clock. The win could be recorded before the next effect scheduled the zero-delay timer.
 - Show the reduced-motion score in the winning render and play the win sound once. Animated play retains the 700 ms announcement. The test now requires the result without advancing the test clock.
 - All 8 Chromium reruns and 6 WebKit checks passed, including animated and reduced-motion achievement feedback. Types, lint, formatting, build and asset checks passed.
+
+### Slow drawing and reload comparison · 2026-12-15
+
+- A stalled main thread could leave the room behind a stationary handle for many seconds. Measure time since the last movement, preserve the first 120 ms and catch up to the current position. The cat clock still requires release.
+- Composite the finished canvas on the same solid surface before both PNG captures. This avoids comparing a round-tripped translucent image against a raw canvas. Retain the full resolution check and both colour limits.
+- Mobile WebKit passed Rainy Garden restoration and both fallback modes locally. Added deterministic stalled-frame coverage. Build, lint, types, format and asset checks passed.

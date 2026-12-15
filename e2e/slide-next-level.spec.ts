@@ -148,9 +148,19 @@ nativeTest(
     await expect(room).toHaveAttribute('data-arrivals', 'resting', {
       timeout: 8000,
     });
-    const before = await room.evaluate((el: HTMLCanvasElement) =>
-      el.toDataURL(),
-    );
+    // Composite both states before exporting either one. Encoding a
+    // transparent PNG on just one side rounds WebKit's alpha twice.
+    const capture = () =>
+      room.evaluate((el: HTMLCanvasElement) => {
+        const canvas = document.createElement('canvas');
+        canvas.width = el.width;
+        canvas.height = el.height;
+        const ctx = canvas.getContext('2d')!;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(el, 0, 0);
+        return canvas.toDataURL();
+      });
+    const before = await capture();
     const score = await page
       .locator('.completion-summary')
       .getAttribute('aria-label');
@@ -169,35 +179,36 @@ nativeTest(
         .locator('.paw-progress-icon')
         .evaluateAll((nodes) => nodes.map((n) => getComputedStyle(n).color)),
     ).toEqual(paws);
-    // WebKit rounds translucent pixels differently after a page reload.
-    // Compare the full image on a solid backing, including every cat.
-    const diff = await room.evaluate(async (el: HTMLCanvasElement, src) => {
-      const old = new Image();
-      old.src = src;
-      await old.decode();
-      const canvas = document.createElement('canvas');
-      const { width, height } = el;
-      if (old.width !== width || old.height !== height)
-        throw new Error('Reload changed the room resolution');
-      canvas.width = width;
-      canvas.height = height;
-      const ctx = canvas.getContext('2d')!;
-      function pixels(image: CanvasImageSource) {
-        ctx.fillRect(0, 0, width, height);
-        ctx.drawImage(image, 0, 0);
-        return ctx.getImageData(0, 0, width, height).data;
-      }
-      const a = pixels(old),
-        b = pixels(el);
-      let peak = 0,
-        total = 0;
-      for (let i = 0; i < a.length; i++) {
-        const delta = Math.abs(a[i] - b[i]);
-        peak = Math.max(peak, delta);
-        total += delta;
-      }
-      return { peak, mean: total / a.length };
-    }, before);
+    const after = await capture();
+    const diff = await page.evaluate(
+      async ([first, second]) => {
+        if (first === second) return { peak: 0, mean: 0 };
+        const pixels = async (src: string) => {
+          const image = new Image();
+          image.src = src;
+          await image.decode();
+          const canvas = document.createElement('canvas');
+          canvas.width = image.width;
+          canvas.height = image.height;
+          const ctx = canvas.getContext('2d')!;
+          ctx.drawImage(image, 0, 0);
+          return ctx.getImageData(0, 0, canvas.width, canvas.height);
+        };
+        const a = await pixels(first),
+          b = await pixels(second);
+        if (a.width !== b.width || a.height !== b.height)
+          throw new Error('Reload changed the room resolution');
+        let peak = 0,
+          total = 0;
+        for (let i = 0; i < a.data.length; i++) {
+          const delta = Math.abs(a.data[i] - b.data[i]);
+          peak = Math.max(peak, delta);
+          total += delta;
+        }
+        return { peak, mean: total / a.data.length };
+      },
+      [before, after],
+    );
     expect(diff.peak).toBeLessThanOrEqual(4);
     expect(diff.mean).toBeLessThan(0.05);
     await continueFromRoom(page);

@@ -193,6 +193,16 @@ test('a flick preserves intermediate positions and slow dragging is direct', () 
   }
 });
 
+test('a held roll catches up after blocked frames and keeps the cats waiting', () => {
+  const first = followRoll(0, 0.52, 8000, 0, 10);
+  expect(first).toBe(0.046);
+  const held = followRoll(first, 0.52, 560, 0, 570);
+  expect(held).toBe(0.52);
+  expect(followRoll(held, 0.9, 560, 0, 5)).toBeCloseTo(0.566);
+  expect(followRoll(held, 1, 900, 0, 900)).toBe(1);
+  expect(roomTime(1, null, false)).toBe(furnishedAt);
+});
+
 test('confirmed rolls catch up after stalled frames without counting idle time', () => {
   expect(followRoll(0, 0.9, 8000, 10)).toBe(0.046);
   expect(followRoll(0.05, 0.9, 720)).toBeCloseTo(0.096);

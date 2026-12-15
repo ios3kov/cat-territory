@@ -62,13 +62,15 @@ export function followRoll(
   target: number,
   elapsed: number,
   releasedFor = 0,
+  heldFor = 0,
 ) {
-  if (target <= progress || releasedFor >= maxCatchUpMs) return target;
+  // A held pointer can also outrun the painter. Preserve the first turns,
+  // then catch up to the stationary thumb without replaying stale frames.
+  const catchUpFor = Math.max(releasedFor, heldFor - 120);
+  if (target <= progress || catchUpFor >= maxCatchUpMs) return target;
   const dt = Math.max(0, elapsed);
   const step = Math.min(0.046, dt / 400);
-  // Below 30 fps, don't replay missed frames after a confirmed release.
-  // Count only time since release, never the idle time before the drag.
-  const catchUp = Math.min(dt, releasedFor) / maxCatchUpMs;
+  const catchUp = Math.min(dt, catchUpFor) / maxCatchUpMs;
   return Math.min(target, progress + Math.max(step, catchUp));
 }
 
