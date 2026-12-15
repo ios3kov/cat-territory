@@ -3,6 +3,9 @@ import base from './playwright.config';
 
 export default defineConfig({
   ...base,
+  // Two simultaneous software-rendered room transitions compete on the CI host.
+  // Give each simulated device the full renderer budget, including on retries.
+  workers: process.env.CI ? 1 : base.workers,
   testMatch:
     /(?:audit-fixes|puzzle-identity|cache-metadata|session-metrics|audio-recovery|cat-motion|ux|starter-free|auto-x-backfill|haptics|touch-timing|slide-next-level|slide-followthrough|achievement-feedback)\.spec\.ts/,
   projects: [
