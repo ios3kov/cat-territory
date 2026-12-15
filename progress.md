@@ -369,3 +369,9 @@ A stable clock reader calculates elapsed time at every save. Victory stops the c
 - Kept the portrait manifest and removed the split board layout. Rotating a phone in a browser now shows a short prompt while keeping the game mounted. Large screens retain the portrait column.
 - Removed the duplicate landscape projects in Chromium, WebKit and offline suites. Replaced the side-by-side acceptance test with a phone rotation check in both engines. It verifies the original board, the player's mark, usable buttons and Undo on return.
 - The new test passed on mobile Chromium and WebKit. Formatting, lint, types, 50 release tests, the build and asset checks passed.
+
+### Reduced-motion score · 2026-12-15
+
+- Reproduced the missing result in 7 of 8 Chromium runs with a frozen test clock. The win could be recorded before the next effect scheduled the zero-delay timer.
+- Show the reduced-motion score in the winning render and play the win sound once. Animated play retains the 700 ms announcement. The test now requires the result without advancing the test clock.
+- All 8 Chromium reruns and 6 WebKit checks passed, including animated and reduced-motion achievement feedback. Types, lint, formatting, build and asset checks passed.

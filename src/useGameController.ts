@@ -334,8 +334,11 @@ export function useGameController(autoMarksEnabled: boolean) {
       return;
     completedLevelRef.current = level.id;
     const finalSeconds = stopTimer();
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
     setWon(true);
-    setCompletionReady(false);
+    // With no celebration delay the result belongs to the winning render.
+    setCompletionReady(reduced);
+    if (reduced) playSound('win');
     trackGameplayEvent('level_complete', level.id, levelIndex, finalSeconds);
     haptic('win');
     clearLevelSession(level.id, level);
@@ -377,14 +380,10 @@ export function useGameController(autoMarksEnabled: boolean) {
   // restart this timer without repeating any completion effects.
   useEffect(() => {
     if (!won || completionReady) return;
-    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const timer = window.setTimeout(
-      () => {
-        playSound('win');
-        setCompletionReady(true);
-      },
-      reduced ? 0 : 700,
-    );
+    const timer = window.setTimeout(() => {
+      playSound('win');
+      setCompletionReady(true);
+    }, 700);
     return () => window.clearTimeout(timer);
   }, [won, completionReady]);
   useEffect(() => {
