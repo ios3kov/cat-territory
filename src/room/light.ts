@@ -1,6 +1,6 @@
 // The light, the game pieces and the furniture all sample the same distance
 // from the lower left corner. No independent timers while dragging.
-import { field, left, top } from './stage';
+import { field, left, top, type Ctx } from './stage';
 
 const east = 0.77,
   north = 1 - east;
@@ -62,17 +62,18 @@ export function followRoll(
   target: number,
   elapsed: number,
   releasedFor = 0,
+  heldFor = 0,
 ) {
-  if (target <= progress || releasedFor >= maxCatchUpMs) return target;
+  // A held pointer can also outrun the painter. Preserve the first turns,
+  // then catch up to the stationary thumb without replaying stale frames.
+  const catchUpFor = Math.max(releasedFor, heldFor - 120);
+  if (target <= progress || catchUpFor >= maxCatchUpMs) return target;
   const dt = Math.max(0, elapsed);
   const step = Math.min(0.046, dt / 400);
-  // Below 30 fps, don't replay missed frames after a confirmed release.
-  // Count only time since release, never the idle time before the drag.
-  const catchUp = Math.min(dt, releasedFor) / maxCatchUpMs;
+  const catchUp = Math.min(dt, catchUpFor) / maxCatchUpMs;
   return Math.min(target, progress + Math.max(step, catchUp));
 }
 
-type Ctx = CanvasRenderingContext2D;
 export function roomLight(n: number) {
   // Only a few highlights catch the bevels. Positions, drift and falloff are
   // functions of travel so winding back passes through the very same frame.

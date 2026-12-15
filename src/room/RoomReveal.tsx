@@ -3,7 +3,7 @@ import type { CellState, Level } from '../game';
 import imageUrl from './living.avif';
 import faceUrl from '../attic/faces.webp';
 import { followRoll } from './light';
-import type { createPainter } from './paint';
+import { roomFrames } from './frames';
 import { createTurns } from './turns';
 import { duration, roomTime } from './jumps';
 import { roomPixels } from './stage';
@@ -50,18 +50,25 @@ export function queueRoom() {
 }
 
 export type RoomControl = {
-  seek: (progress: number, inFrame: boolean) => void;
+  seek: (progress: number, follow?: (value: number) => void) => void;
   ready: () => boolean;
   catchUp: () => Promise<void> | undefined;
   playArrivals: () => Promise<void>;
 };
 type Props = {
+  restored?: boolean;
   board: CellState[];
   level: Level;
   levelIndex: number;
   control?: RefObject<RoomControl | null>;
 };
-export function RoomReveal({ board, level, levelIndex, control }: Props) {
+export function RoomReveal({
+  board,
+  level,
+  levelIndex,
+  control,
+  restored = false,
+}: Props) {
   const ref = useRef<HTMLCanvasElement>(null);
   // The last Auto X timers may update marks after the winning move.
   const [winningBoard] = useState(board);
@@ -73,15 +80,18 @@ export function RoomReveal({ board, level, levelIndex, control }: Props) {
     const stage = grid.closest<HTMLElement>('.board-stage');
     let frame = 0,
       disposed = false,
-      progress = 0,
-      target = 0,
+      progress = restored ? 1 : 0,
+      target = progress,
       lastFrame = 0;
     let releasedAt: number | null = null;
+    let movedAt: number | null = null;
     let lockedAt: number | null = null;
     let caughtUp: (() => void) | undefined;
     let finish: (() => void) | undefined;
     let observer: ResizeObserver | undefined;
-    let paint: ReturnType<typeof createPainter> | undefined;
+    let paint: ReturnType<typeof roomFrames> | undefined;
+    let displayed = 0;
+    let followSlider: ((value: number) => void) | undefined;
     let skipped = false;
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     const turns = createTurns(grid, level.size);
@@ -96,51 +106,75 @@ export function RoomReveal({ board, level, levelIndex, control }: Props) {
             target,
             now - lastFrame,
             releasedAt === null ? 0 : now - releasedAt,
+            movedAt === null ? 0 : now - movedAt,
           );
       lastFrame = now;
       if (finish && lockedAt === null && progress === 1) lockedAt = now;
       const elapsed = lockedAt === null ? null : now - lockedAt;
-      const time = roomTime(progress, elapsed, reduced.matches);
-      turns.sync(progress, reduced.matches);
-      paint(time);
-      const opacity = String(reduced.matches ? progress : progress > 0 ? 1 : 0);
-      if (canvas.style.opacity !== opacity) canvas.style.opacity = opacity;
-      const percent = String(Math.round(progress * 100));
-      if (canvas.dataset.progress !== percent)
-        canvas.dataset.progress = percent;
-      const arrivals =
-        lockedAt === null ? 'waiting' : time < duration ? 'playing' : 'resting';
-      if (stage && stage.dataset.roomReady !== arrivals)
-        stage.dataset.roomReady = arrivals;
-      if (canvas.dataset.arrivals !== arrivals)
-        canvas.dataset.arrivals = arrivals;
+      const time = restored
+        ? duration
+        : roomTime(progress, elapsed, reduced.matches);
+      const position = progress;
+      const simple = reduced.matches;
+      const follow = followSlider;
+      const arrivals = restored
+        ? 'resting'
+        : lockedAt === null
+          ? 'waiting'
+          : time < duration
+            ? 'playing'
+            : 'resting';
+      // Commit the tiles, the automated roll and the room together. A
+      // direct drag still moves the handle immediately under the finger.
+      paint.draw(time, () => {
+        displayed = position;
+        turns.sync(position, simple);
+        if (arrivals === 'waiting' && follow === followSlider)
+          follow?.(position);
+        const opacity = String(simple ? position : position > 0 ? 1 : 0);
+        if (canvas.style.opacity !== opacity) canvas.style.opacity = opacity;
+        const percent = String(Math.round(position * 100));
+        if (canvas.dataset.progress !== percent)
+          canvas.dataset.progress = percent;
+        if (stage && stage.dataset.roomReady !== arrivals)
+          stage.dataset.roomReady = arrivals;
+        if (canvas.dataset.arrivals !== arrivals)
+          canvas.dataset.arrivals = arrivals;
+        if (position === target && progress === target) {
+          caughtUp?.();
+          caughtUp = undefined;
+        }
+        if (arrivals === 'resting') {
+          finish?.();
+          finish = undefined;
+        }
+      });
       if (progress !== target || (lockedAt !== null && time < duration))
         frame = requestAnimationFrame(render);
-      else {
-        caughtUp?.();
-        caughtUp = undefined;
-        finish?.();
-        finish = undefined;
-      }
     };
     const schedule = () => {
       if (paint && !frame) frame = requestAnimationFrame(render);
     };
     control.current = {
-      seek(value, inFrame) {
+      seek(value, follow) {
         const next = Math.min(1, Math.max(0, value));
+        followSlider = follow;
+        if (!paint) follow?.(next);
         if (next === target) return;
         const inSync = progress === target;
         const returning = next < target;
         target = next;
+        movedAt = performance.now();
         releasedAt = null;
         lockedAt = null;
         // The slider already runs on the frame clock during playback.
         // Only pointer events need to be coalesced into the next frame.
-        if (inFrame && paint) {
+        if (follow && paint) {
           if (frame) cancelAnimationFrame(frame);
           // Don't jump ahead to an unpainted frame on a quick release.
           if (returning && next > progress) {
+            followSlider = undefined;
+            follow(next);
             frame = 0;
             return;
           }
@@ -150,7 +184,7 @@ export function RoomReveal({ board, level, levelIndex, control }: Props) {
       },
       ready: () => !!paint,
       catchUp() {
-        if (!paint || progress === target) return;
+        if (!paint || (progress === target && displayed === target)) return;
         releasedAt = performance.now();
         return new Promise<void>((resolve) => {
           caughtUp = resolve;
@@ -194,14 +228,15 @@ export function RoomReveal({ board, level, levelIndex, control }: Props) {
         const px = roomPixels(width, devicePixelRatio);
         if (paint && canvas.width === px) return;
         cancelAnimationFrame(frame);
+        paint?.stop();
         canvas.width = canvas.height = px;
         ctx.imageSmoothingQuality = 'high';
-        paint = images.renderer.createPainter(
+        paint = roomFrames(
           ctx,
-          images.furniture,
+          images,
           winningBoard,
           levelIndex,
-          images.faces,
+          !reduced.matches,
         );
         render();
       };
@@ -217,12 +252,13 @@ export function RoomReveal({ board, level, levelIndex, control }: Props) {
       finish?.();
       control.current = null;
       cancelAnimationFrame(frame);
+      paint?.stop();
       observer?.disconnect();
       reduced.removeEventListener('change', schedule);
       if (stage) delete stage.dataset.roomReady;
       delete canvas.dataset.progress;
       delete canvas.dataset.arrivals;
     };
-  }, [winningBoard, level, levelIndex, control]);
+  }, [winningBoard, level, levelIndex, control, restored]);
   return <canvas className="room-reveal" ref={ref} aria-hidden="true" />;
 }

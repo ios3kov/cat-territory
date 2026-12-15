@@ -22,7 +22,12 @@ import {
 } from './game';
 import { haptic } from './haptics';
 import { readUnlockedLevel } from './progress';
-import { recordGameCompletion } from './gameCompletion';
+import {
+  clearFinishedRoom,
+  readFinishedRoom,
+  recordGameCompletion,
+  saveFinishedRoom,
+} from './gameCompletion';
 import { hasGameOwnership } from './gameOwnership';
 import { getSolveResult, type SolveResult } from './score';
 import { clearTimer, runWhenIdle, scheduleTimer } from './scheduler';
@@ -41,20 +46,23 @@ type InitialGameState = {
   unlockedLevelIndex: number;
   level: ReturnType<typeof getLevel>;
   session: ReturnType<typeof loadLevelSession>;
+  room: ReturnType<typeof readFinishedRoom>;
   unmatchedSave: boolean;
 };
 export type CompletionSummary = SolveResult & { personalBest: boolean };
 function createInitialGameState(): InitialGameState {
   const unlockedLevelIndex = readUnlockedLevel(),
-    level = activateLevel(unlockedLevelIndex),
-    session = loadLevelSession(level.id, level.size, level);
+    room = readFinishedRoom(unlockedLevelIndex),
+    level = room?.level ?? activateLevel(unlockedLevelIndex),
+    session = room ? null : loadLevelSession(level.id, level.size, level);
   syncAchievementProgress(unlockedLevelIndex);
   return {
-    levelIndex: unlockedLevelIndex,
+    levelIndex: room ? unlockedLevelIndex - 1 : unlockedLevelIndex,
+    room,
     unlockedLevelIndex,
     level,
     session,
-    unmatchedSave: !session && hasLevelSession(level.id),
+    unmatchedSave: !room && !session && hasLevelSession(level.id),
   };
 }
 export function useGameController(autoMarksEnabled: boolean) {
@@ -67,21 +75,25 @@ export function useGameController(autoMarksEnabled: boolean) {
       initial.unlockedLevelIndex,
     ),
     [board, setBoard] = useBoardState(
-      initial.session?.board ?? createInitialBoard(initialLevel),
+      initial.room?.board ??
+        initial.session?.board ??
+        createInitialBoard(initialLevel),
     ),
     [history, setHistory] = useState<CellState[][]>(
       initial.session?.history ?? [],
     ),
-    [mistakes, setMistakes] = useState(initial.session?.mistakes ?? 0),
+    [mistakes, setMistakes] = useState(
+      initial.room?.summary.mistakes ?? initial.session?.mistakes ?? 0,
+    ),
     [mistakeNotice, setMistakeNotice] = useState<string | null>(null),
     [recoveryNotice, setRecoveryNotice] = useState(initial.unmatchedSave),
     [mistakeCell, setMistakeCell] = useState<number | null>(null),
     [correctCell, setCorrectCell] = useState<number | null>(null),
     [completionSummary, setCompletionSummary] =
-      useState<CompletionSummary | null>(null),
+      useState<CompletionSummary | null>(initial.room?.summary ?? null),
     [restartingFromMistakes, setRestartingFromMistakes] = useState(false),
-    [won, setWon] = useState(false),
-    [completionReady, setCompletionReady] = useState(false),
+    [won, setWon] = useState(!!initial.room),
+    [completionReady, setCompletionReady] = useState(!!initial.room),
     [, refreshNextLevelPreview] = useState(0),
     [idleHelpVisible, setIdleHelpVisible] = useState(false),
     [achievementQueue, setAchievementQueue] = useState<Achievement[]>([]),
@@ -102,7 +114,9 @@ export function useGameController(autoMarksEnabled: boolean) {
     dismissHint,
     resetHints,
     requestHint,
-  } = usePuzzleHints(initial.session?.usedHint);
+  } = usePuzzleHints(
+    initial.room?.summary.usedHint ?? initial.session?.usedHint,
+  );
   const {
     seconds,
     readSeconds,
@@ -110,7 +124,12 @@ export function useGameController(autoMarksEnabled: boolean) {
     start: startTimer,
     stop: stopTimer,
     restore: restoreClock,
-  } = useGameClock(initial.session, won || restartingFromMistakes);
+  } = useGameClock(
+    initial.room
+      ? { seconds: initial.room.summary.seconds, started: false }
+      : initial.session,
+    won || restartingFromMistakes,
+  );
   const mistakesRef = useRef(mistakes),
     idleHelpTimer = useRef<number | null>(null),
     mistakeRestartTimer = useRef<number | null>(null),
@@ -118,10 +137,11 @@ export function useGameController(autoMarksEnabled: boolean) {
     correctFeedbackTimer = useRef<number | null>(null),
     mistakeNoticeTimer = useRef<number | null>(null),
     achievementToastTimer = useRef<number | null>(null),
-    completionTimer = useRef<number | null>(null),
     undoCountRef = useRef(initial.session?.undos ?? 0),
     completedLevelRef = useRef<string | null>(null),
-    trackedLevelStartRef = useRef<string | null>(null),
+    trackedLevelStartRef = useRef<string | null>(
+      initial.room?.level.id ?? null,
+    ),
     trackedFirstMoveRef = useRef<string | null>(null);
   const level = useMemo(() => getLevel(levelIndex), [levelIndex]),
     pristineBoard = useMemo(() => createInitialBoard(level), [level]),
@@ -250,12 +270,9 @@ export function useGameController(autoMarksEnabled: boolean) {
   function resetCurrentLevel(fromMistakes = false) {
     gestures.resetInteraction();
     cellFeedback.clear();
-    [
-      mistakeRestartTimer,
-      mistakeFeedbackTimer,
-      correctFeedbackTimer,
-      completionTimer,
-    ].forEach(clearTimer);
+    [mistakeRestartTimer, mistakeFeedbackTimer, correctFeedbackTimer].forEach(
+      clearTimer,
+    );
     clearLevelSession(level.id, level);
     setBoard(createInitialBoard(level));
     setHistory([]);
@@ -317,8 +334,11 @@ export function useGameController(autoMarksEnabled: boolean) {
       return;
     completedLevelRef.current = level.id;
     const finalSeconds = stopTimer();
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
     setWon(true);
-    setCompletionReady(false);
+    // With no celebration delay the result belongs to the winning render.
+    setCompletionReady(reduced);
+    if (reduced) playSound('win');
     trackGameplayEvent('level_complete', level.id, levelIndex, finalSeconds);
     haptic('win');
     clearLevelSession(level.id, level);
@@ -337,6 +357,7 @@ export function useGameController(autoMarksEnabled: boolean) {
       undos: undoCountRef.current,
     });
     if (!progress) return;
+    saveFinishedRoom(level, board, summary);
     if (progress.unlockedIndex !== unlockedLevelIndex)
       setUnlockedLevelIndex(progress.unlockedIndex);
     const unlocked = progress.achievements;
@@ -344,17 +365,9 @@ export function useGameController(autoMarksEnabled: boolean) {
       getAchievementSnapshot().filter((i) => i.unlocked).length,
     );
     if (unlocked.length) setAchievementQueue((q) => [...q, ...unlocked]);
-    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    completionTimer.current = window.setTimeout(
-      () => {
-        playSound('win');
-        setCompletionReady(true);
-        completionTimer.current = null;
-      },
-      reduced ? 0 : 700,
-    );
   }, [
     level,
+    board,
     getUsedHint,
     levelIndex,
     mistakes,
@@ -363,6 +376,16 @@ export function useGameController(autoMarksEnabled: boolean) {
     unlockedLevelIndex,
     won,
   ]);
+  // Manage the handoff independently from awarding the win. A remount can
+  // restart this timer without repeating any completion effects.
+  useEffect(() => {
+    if (!won || completionReady) return;
+    const timer = window.setTimeout(() => {
+      playSound('win');
+      setCompletionReady(true);
+    }, 700);
+    return () => window.clearTimeout(timer);
+  }, [won, completionReady]);
   useEffect(() => {
     if (!won) return;
     let active = true;
@@ -396,7 +419,6 @@ export function useGameController(autoMarksEnabled: boolean) {
         correctFeedbackTimer,
         mistakeNoticeTimer,
         achievementToastTimer,
-        completionTimer,
       ].forEach(clearTimer);
     },
     [],
@@ -475,6 +497,7 @@ export function useGameController(autoMarksEnabled: boolean) {
         restoredStarted = saved?.started ?? false,
         restoredMistakes = saved?.mistakes ?? 0,
         restoredHint = saved?.usedHint ?? false;
+      clearFinishedRoom();
       setLevelIndex(next);
       setBoard(saved?.board ?? createInitialBoard(l));
       setHistory(saved?.history ?? []);
@@ -501,6 +524,10 @@ export function useGameController(autoMarksEnabled: boolean) {
   return {
     level,
     levelIndex,
+    restoredRoom: !!initial.room && levelIndex === initial.levelIndex,
+    resumed:
+      (!!initial.session || !!initial.room) &&
+      levelIndex === initial.levelIndex,
     board,
     history,
     seconds,

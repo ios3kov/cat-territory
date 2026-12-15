@@ -1,4 +1,5 @@
 import { storageGet, storageSet } from './storage';
+import warmupUrl from './audio-warmup.wav?no-inline';
 
 const SOUND_KEY = 'cat-territory-sound-enabled-v1';
 const MASTER_VOLUME = 0.42;
@@ -158,6 +159,24 @@ export function playAudioCue(play: (output: AudioOutput) => void) {
 export function installAudioUnlock() {
   if (installed || typeof document === 'undefined') return;
   installed = true;
+  // Preloading one silent PCM sample lets the browser start its
+  // media service asynchronously. Never play it or open Web Audio here.
+  // If preloading is unavailable, the gesture path below still works.
+  function prepareAudio() {
+    if (!visible()) return;
+    document.removeEventListener('visibilitychange', prepareAudio);
+    if (!enabled || output || typeof Audio === 'undefined') return;
+    try {
+      const sample = new Audio();
+      // With a partial HTTP response, metadata alone can skip audio setup.
+      sample.preload = 'auto';
+      sample.src = warmupUrl;
+    } catch {
+      // A restricted media environment must still let the game start.
+    }
+  }
+  if (visible()) prepareAudio();
+  else document.addEventListener('visibilitychange', prepareAudio);
   const unlock = () => {
     if (enabled) void unlockAudio(true);
   };

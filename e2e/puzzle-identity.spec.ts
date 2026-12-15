@@ -437,6 +437,26 @@ test('F03 finishes a restored complete board exactly once', async ({
   );
   expect(JSON.parse(before.profile!).recent).toHaveLength(2);
   expect(JSON.parse(before.stats!).stats.bestBySize['7']).toBe(12);
+  const score = await page.locator('.completion-summary').textContent();
+  for (let refresh = 0; refresh < 2; refresh++) {
+    await page.reload();
+    await expect(page.getByRole('grid')).toHaveAttribute(
+      'aria-label',
+      /Puzzle level 14,/,
+    );
+    await expect(page.locator('.room-reveal')).toHaveAttribute(
+      'data-arrivals',
+      'resting',
+    );
+    await expect(page.locator('.completion-summary')).toHaveText(score!);
+    await expect(page.locator('.field-cover')).toHaveCount(0);
+    expect((await pinned(page)).index).toBe(13);
+  }
+  await page.getByRole('button', { name: 'Next level', exact: true }).click();
+  await expect(page.getByRole('grid')).toHaveAttribute(
+    'aria-label',
+    /Puzzle level 15,/,
+  );
   await page.reload();
   await expect(page.getByRole('grid')).toHaveAttribute(
     'aria-label',

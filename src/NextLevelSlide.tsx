@@ -8,12 +8,14 @@ import {
 import { ArrowRight, ChevronRight, LoaderCircle } from 'lucide-react';
 import { haptic } from './haptics';
 import { furnishedAt } from './room/jumps';
+import type { RoomControl } from './room/RoomReveal';
 
 type Props = {
+  restored?: boolean;
   prepared?: boolean;
   ready: boolean;
   onNext: () => Promise<void>;
-  onProgress?: (progress: number, inFrame: boolean) => void;
+  onProgress?: RoomControl['seek'];
   onCatchUp?: () => Promise<void> | undefined;
   onConfirmed?: () => Promise<void> | undefined;
 };
@@ -76,6 +78,7 @@ function YarnTrail() {
 }
 
 export function NextLevelSlide({
+  restored = false,
   prepared = false,
   ready,
   onNext,
@@ -94,24 +97,27 @@ export function NextLevelSlide({
     travelRef = useRef(0),
     returnFrame = useRef<number | null>(null);
   const [armed, setArmed] = useState(false),
-    [phase, setPhase] = useState<Phase>('idle');
+    [phase, setPhase] = useState<Phase>(restored ? 'resting' : 'idle');
 
+  const moveHandle = useCallback((next: number) => {
+    if (track.current) {
+      track.current.style.setProperty(
+        '--slide-offset',
+        `${next * travelRef.current}px`,
+      );
+      track.current.style.setProperty('--slide-progress', String(next));
+    }
+    if (handle.current)
+      handle.current.dataset.progress = String(Math.round(next * 100));
+  }, []);
   const setScrubProgress = useCallback(
     (value: number, inFrame = false) => {
       const next = clamp(value);
       progressRef.current = next;
-      if (track.current) {
-        track.current.style.setProperty(
-          '--slide-offset',
-          `${next * travelRef.current}px`,
-        );
-        track.current.style.setProperty('--slide-progress', String(next));
-      }
-      if (handle.current)
-        handle.current.dataset.progress = String(Math.round(next * 100));
-      onProgress?.(next, inFrame);
+      if (!inFrame || !onProgress) moveHandle(next);
+      onProgress?.(next, inFrame ? moveHandle : undefined);
     },
-    [onProgress],
+    [onProgress, moveHandle],
   );
   const stopReturn = useCallback(() => {
     if (returnFrame.current !== null) cancelAnimationFrame(returnFrame.current);
@@ -169,7 +175,6 @@ export function NextLevelSlide({
           if (t < 1) returnFrame.current = requestAnimationFrame(tick);
           else {
             returnFrame.current = null;
-            setScrubProgress(1);
             resolve();
           }
         };
@@ -278,6 +283,7 @@ export function NextLevelSlide({
       if (!mounted.current) return;
       setPhase('settling');
       await settleAtEnd(playbackMs);
+      await onCatchUp?.();
       if (!mounted.current) return;
       setPhase('confirmed');
       haptic('next');
@@ -374,6 +380,7 @@ export function NextLevelSlide({
       data-testid="next-level-slide"
       data-state={phase}
       data-presented={presented || undefined}
+      data-restored-room={restored || undefined}
       className={`next-level-slide ${ready ? 'is-ready' : ''}`}
       role="group"
       aria-label="Level complete"

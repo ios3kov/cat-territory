@@ -147,9 +147,13 @@ test('new release activates automatically and restores in-progress gameplay', as
   await expect
     .poll(() => releaseName(other), { timeout: 15_000 })
     .toBe(nextRelease);
+  // The release marker is available before either tab acquires the game.
+  // Wait for ownership to resolve before deciding which tab needs a transfer.
+  const grid = page.getByRole('grid');
   const playHere = page.getByRole('button', { name: 'Play here' });
+  await expect(grid.or(playHere)).toBeVisible();
   if (await playHere.isVisible()) await playHere.click();
-  await expect(page.getByRole('grid')).toBeVisible({ timeout: 60000 });
+  await expect(grid).toBeVisible({ timeout: 60000 });
   await expect(
     page.getByRole('gridcell').nth(0).locator('.mark-x'),
   ).toHaveCount(1);

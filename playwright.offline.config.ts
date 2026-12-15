@@ -17,18 +17,10 @@ export default defineConfig({
   projects: [
     { name: 'desktop', use: { ...devices['Desktop Chrome'] } },
     { name: 'portrait', use: { ...devices['Pixel 7'] } },
-    { name: 'landscape', use: { ...devices['Pixel 7 landscape'] } },
     {
       name: 'webkit-portrait',
       use: {
         ...devices['iPhone 13'],
-        launchOptions: { executablePath: undefined, args: [] },
-      },
-    },
-    {
-      name: 'webkit-landscape',
-      use: {
-        ...devices['iPhone 13 landscape'],
         launchOptions: { executablePath: undefined, args: [] },
       },
     },

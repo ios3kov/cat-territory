@@ -9,6 +9,7 @@
     "typecheck": "tsc --noEmit",
     "preview": "vite preview",
     "profile": "npm run build && node scripts/profile.mjs",
+    "profile:gameplay": "npm run build && node scripts/profile.mjs --gameplay",
     "test:e2e": "playwright test",
     "test:offline": "playwright test -c playwright.offline.config.ts",
     "test:release": "node --test scripts/release-artifact.test.mjs scripts/resolve-release.test.mjs",

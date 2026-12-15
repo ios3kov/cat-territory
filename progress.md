@@ -341,3 +341,48 @@ A stable clock reader calculates elapsed time at every save. Victory stops the c
 - Reproduced the failing check from GitHub run 49521873591 on 20c31cd in all three Chromium profiles. For the orange cat, the left edge moved 4.2% of the head width on desktop while the muzzle centre moved 7.7% and the eye midpoint moved 10.0%. Perspective and rotation change the bounding box width.
 - Measure the centre against a front-facing head, keep the 5% threshold and require the muzzle's own transform to change. Preserve all blink, turn, suspension and reduced-motion assertions. No gameplay or artwork change.
 - On macOS, 16:47 UTC, the patched test suite passed all 9 Chromium and 6 WebKit cat-motion cases plus both WebKit victory slider cases with retries disabled. Formatting, type checks, lint, 50 release tests and build passed. GitHub still needs to run the full suite, including performance after the earlier package mirror HTTP 403.
+
+### Restore rooms and stabilize mobile controls · 2026-12-15
+
+- Save the win with the pinned puzzle, cat order and result. Reload restores the completed room until Next level. Resuming an active puzzle skips the opening animation.
+- Pad shadow masks before WebKit applies blur. Extend the header glow to the viewport edge. Keep Auto X stationary during a press.
+- Reuse the window lighting and settled background. Keep artwork and animation at full resolution. Memoize board cells during marking.
+- With Chromium at 6× CPU slowdown and a 1050 px canvas, median drag frame rate rose from 10.6 to 15 fps across five runs per build on levels 14 and 34. Frame stalls remain. No physical phone test.
+- Ten checks passed across five browser profiles for Auto X and Rainy Garden. Verified six mid-game reloads in WebKit and Chromium. Lint, types, formatting, build and 50 release tests passed. Local changes only.
+
+### Gameplay profiling · 2026-12-15
+
+- Added `npm run profile:gameplay` for levels 14 and 34. It checks four swipes, then measures the slider and cat animation on a 1050 px canvas with 6× renderer CPU slowdown. Run with `-- --check` to enforce the existing load and input budgets.
+- Scoped room CSS to direct children and reused the finished vector stitches. With 36 crosses on level 34, the board dropped from 488 elements to 200. In the last paired run, swipe tasks fell from 2850 to 2070 ms and style time from 1349 to 590 ms.
+- Draw moving cats through one working canvas. Copy resting cats into the backdrop in order. Retire the working surface at each final pose to keep WebKit reloads consistent. All 38 Chromium reference frames matched pixel for pixel. WebKit and Chromium passed the finished-room reload check.
+- Type checks, formatting, lint, build, offline asset boundary, 50 release checks and the Chromium touch drag passed. Both mobile profile budgets passed. The desktop cold sound path still varies. The latest desktop check reached 430 ms for a task and 440 ms for input against 250 and 300 ms. Keep both limits. Physical old phones and full release CI remain unverified. Local only.
+
+### Cold input and room animation · 2026-12-15
+
+- Preload a local 46-byte silent WAV when sound is enabled. Keep playback and AudioContext creation behind the first gesture. Chromium spent 2–31 ms preparing audio on the first press across three clean preview runs.
+- Draw native-resolution room frames in a worker. Keep only the latest pending position and show each frame with its tile and slider updates. Resume local drawing if the worker stalls or cannot start. Track fresh room frames separately from animation callbacks.
+- On level 34, two paired runs averaged 16.5 then 22.8 slider callbacks per second. Fresh cat frames averaged 15.6 then 16.3 per second. Chromium slowed the renderer 6×, while workers ran at host speed. Real older phones remain untested.
+- Passed type checks, lint, formatting, production build, 50 release checks, offline asset checks and performance checks with the existing limits. Tested audio, room restoration, worker fallback and offline reload in Chromium and WebKit. Checked touch gestures in Chromium. Full CI remains pending. Local only.
+
+### Portrait play · 2026-12-15
+
+- Kept the portrait manifest and removed the split board layout. Rotating a phone in a browser now shows a short prompt while keeping the game mounted. Large screens retain the portrait column.
+- Removed the duplicate landscape projects in Chromium, WebKit and offline suites. Replaced the side-by-side acceptance test with a phone rotation check in both engines. It verifies the original board, the player's mark, usable buttons and Undo on return.
+- The new test passed on mobile Chromium and WebKit. Formatting, lint, types, 50 release tests, the build and asset checks passed.
+
+### Reduced-motion score · 2026-12-15
+
+- Reproduced the missing result in 7 of 8 Chromium runs with a frozen test clock. The win could be recorded before the next effect scheduled the zero-delay timer.
+- Show the reduced-motion score in the winning render and play the win sound once. Animated play retains the 700 ms announcement. The test now requires the result without advancing the test clock.
+- All 8 Chromium reruns and 6 WebKit checks passed, including animated and reduced-motion achievement feedback. Types, lint, formatting, build and asset checks passed.
+
+### Slow drawing and reload comparison · 2026-12-15
+
+- A stalled main thread could leave the room behind a stationary handle for many seconds. Measure time since the last movement, preserve the first 120 ms and catch up to the current position. The cat clock still requires release.
+- Composite the finished canvas on the same solid surface before both PNG captures. This avoids comparing a round-tripped translucent image against a raw canvas. Retain the full resolution check and both colour limits.
+- Mobile WebKit passed Rainy Garden restoration and both fallback modes locally. Added deterministic stalled-frame coverage. Build, lint, types, format and asset checks passed.
+
+### Two-tab update check · 2026-12-15
+
+- The release marker can precede the ownership decision. Wait for the grid or the transfer button before checking whether this tab needs to acquire the game. Keep the saved mark, single active board and offline reload assertions.
+- The two-tab update passed three consecutive times on each desktop Chromium, mobile Chromium and mobile WebKit profile. Production files are unchanged by this test fix.

@@ -17,6 +17,7 @@ import {
   jumpAt,
   planJumps,
   roomTime,
+  settledAt,
 } from '../src/room/jumps';
 import { levelData } from './helpers/generatedLevel';
 import { rollYarn } from './helpers/slide';
@@ -190,6 +191,16 @@ test('a flick preserves intermediate positions and slow dragging is direct', () 
     expect(seen.size).toBe(21);
     expect(progress).toBe(1);
   }
+});
+
+test('a held roll catches up after blocked frames and keeps the cats waiting', () => {
+  const first = followRoll(0, 0.52, 8000, 0, 10);
+  expect(first).toBe(0.046);
+  const held = followRoll(first, 0.52, 560, 0, 570);
+  expect(held).toBe(0.52);
+  expect(followRoll(held, 0.9, 560, 0, 5)).toBeCloseTo(0.566);
+  expect(followRoll(held, 1, 900, 0, 900)).toBe(1);
+  expect(roomTime(1, null, false)).toBe(furnishedAt);
 });
 
 test('confirmed rolls catch up after stalled frames without counting idle time', () => {
@@ -393,6 +404,9 @@ test('the cats jump onto the completed room and land in their solution cells', (
     for (const c of jumps) {
       expect(c.face).toBe(faces[c.row]);
       expect(c.peek).toBeGreaterThanOrEqual(firstPeek);
+      expect(settledAt(c)).toBeLessThanOrEqual(duration);
+      expect(jumpAt(c, settledAt(c))).toEqual(jumpAt(c, duration));
+      expect(jumpAt(c, settledAt(c) - 1)!.tail).toBeLessThan(1);
       expect(jumpAt(c, furnishedAt)).toBeNull();
       const t = (c.launch + c.touch) / 2;
       const leap = jumpAt(c, t)!;

@@ -213,7 +213,7 @@ test('F06 victory freezes one fresh time for scoring, records, adaptation and te
   const now = await freezeAfterSevenSeconds(page);
   await page.clock.setSystemTime(now + 60000);
   expect((await finish(page)).seconds).toBe(67);
-  await page.clock.runFor(20);
+  // Reduced motion must show the score even while the clock stays paused.
   const summary = page.locator('.completion-summary');
   await expect(summary).toHaveAttribute(
     'aria-label',

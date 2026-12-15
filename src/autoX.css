@@ -31,9 +31,3 @@
     font-size: 11px;
   }
 }
-
-@media (orientation: landscape) and (max-height: 620px) {
-  .action-row {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-}
