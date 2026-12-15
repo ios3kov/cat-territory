@@ -2,7 +2,7 @@
   position: relative;
   isolation: isolate;
 }
-.board-wrap:has(.room-reveal) .cell:focus-visible {
+.board-wrap:has(> .room-reveal) .cell:focus-visible {
   outline-offset: -4px;
 }
 .room-reveal {
@@ -75,7 +75,7 @@
     background-blend-mode: normal, normal, soft-light, normal;
     box-shadow: inset 0 3px 9px #5820066b;
   }
-  .board-transition-layer:has(.board-wrap.unrolling),
+  .board-transition-layer:has(> .board-wrap.unrolling),
   .board-stage[data-room-ready] .board-transition-new-layer {
     overflow: hidden;
   }
@@ -156,7 +156,7 @@
       0 6px 13px #33110ab0,
       0 2px 3px #4d200aa6;
   }
-  .game-card:has(.board-stage[data-room-exit]) .next-level-slide {
+  .game-card:has(> .board-stage[data-room-exit]) .next-level-slide {
     opacity: 0;
     transform: translateY(-42%) scale(0.97);
     transition:
@@ -164,7 +164,7 @@
       transform 250ms ease 310ms;
     pointer-events: none;
   }
-  .game-card:has(.board-stage[data-room-exit]) .action-row {
+  .game-card:has(> .board-stage[data-room-exit]) .action-row {
     visibility: visible;
     transform: none;
     opacity: 1;
@@ -172,7 +172,7 @@
       opacity 180ms ease 450ms,
       transform 225ms ease 440ms;
   }
-  .game-card:has(.board-stage[data-room-exit]) .action-row button > * {
+  .game-card:has(> .board-stage[data-room-exit]) .action-row button > * {
     transform: none;
     opacity: 1;
     transition:
@@ -300,15 +300,15 @@
 /* Only the information that changes leaves with the old puzzle. The
    sleeping kitten, brand and controls remain fixed in the attic. */
 @media (prefers-reduced-motion: no-preference) {
-  .game-card:has(.board-stage[data-room-exit])
+  .game-card:has(> .board-stage[data-room-exit])
     :is(.title-stack > :not(.hero), .meta-row) {
     animation: level-out 185ms ease-in 435ms both;
   }
-  .game-card:has(.action-dock.is-handoff)
+  .game-card:has(> .context-slot > .action-dock.is-handoff)
     :is(.title-stack > :not(.hero), .meta-row) {
     animation: level-in 235ms cubic-bezier(0.2, 0.72, 0.25, 1) both;
   }
-  .game-card:has(.action-dock.is-handoff) .meta-row {
+  .game-card:has(> .context-slot > .action-dock.is-handoff) .meta-row {
     animation-delay: 48ms;
   }
 }

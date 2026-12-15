@@ -14,7 +14,11 @@ type RecoveryContext = {
 };
 declare global {
   interface Window {
-    audioRecovery: { contexts: RecoveryContext[]; coldDeferred: boolean };
+    audioRecovery: {
+      contexts: RecoveryContext[];
+      coldDeferred: boolean;
+      samples: HTMLAudioElement[];
+    };
   }
 }
 
@@ -106,12 +110,38 @@ test.beforeEach(async ({ page }) => {
         return Promise.resolve();
       }
     }
-    const harness = { contexts: [] as FakeAudio[], coldDeferred: false };
+    const harness = {
+      contexts: [] as FakeAudio[],
+      coldDeferred: false,
+      samples: [] as HTMLAudioElement[],
+    };
+    const NativeAudio = window.Audio;
+    Object.defineProperty(window, 'Audio', {
+      value: function (src?: string) {
+        const sample = new NativeAudio(src);
+        harness.samples.push(sample);
+        return sample;
+      },
+    });
     Object.assign(window, { audioRecovery: harness });
     Object.defineProperty(window, 'AudioContext', { value: FakeAudio });
     localStorage.setItem('cat-territory-gesture-coach-v3', 'done');
   });
   await page.goto('/');
+});
+
+test('warm up once without playback or opening the audio output before input', async ({
+  page,
+}) => {
+  const preload = await page.evaluate(async () => {
+    (await import('/src/audio.ts')).installAudioUnlock();
+    const { samples, contexts } = window.audioRecovery;
+    return {
+      samples: samples.map((a) => [a.preload, a.paused, a.autoplay]),
+      contexts: contexts.length,
+    };
+  });
+  expect(preload).toEqual({ samples: [['auto', true, false]], contexts: 0 });
 });
 
 test('quick mute toggle cancels the fade and interruptions recover on later gestures', async ({
@@ -450,6 +480,9 @@ test('saved mute prevents cold audio creation and enabling plays only its confir
   );
   await page.reload();
   await page.locator('[data-cell-index="9"]').click();
+  expect(await page.evaluate(() => window.audioRecovery.samples.length)).toBe(
+    0,
+  );
   expect(await page.evaluate(() => window.audioRecovery.contexts.length)).toBe(
     0,
   );

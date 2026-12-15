@@ -136,6 +136,82 @@ test('victory slider matches the action row with a round yarn handle', async ({
   );
 });
 
+nativeTest(
+  'reload keeps the finished Rainy Garden until Next level',
+  async ({ page }) => {
+    await page.setViewportSize({ width: 430, height: 776 });
+    const cells = await start(page, 13, true, true);
+    await expect(page.locator('.field-cover')).toHaveCount(0);
+    await page.locator(`[data-cell-index="${cells.at(-1)!}"]`).press('c');
+    const room = page.locator('.room-reveal');
+    await rollYarn(page);
+    await expect(room).toHaveAttribute('data-arrivals', 'resting', {
+      timeout: 8000,
+    });
+    const before = await room.evaluate((el: HTMLCanvasElement) =>
+      el.toDataURL(),
+    );
+    const score = await page
+      .locator('.completion-summary')
+      .getAttribute('aria-label');
+    const paws = await page
+      .locator('.paw-progress-icon')
+      .evaluateAll((nodes) => nodes.map((n) => getComputedStyle(n).color));
+    await page.reload();
+    await expect(room).toHaveAttribute('data-arrivals', 'resting');
+    await expect(track(page)).toHaveAttribute('data-state', 'resting');
+    await expect(page.locator('.completion-summary')).toHaveAttribute(
+      'aria-label',
+      score!,
+    );
+    expect(
+      await page
+        .locator('.paw-progress-icon')
+        .evaluateAll((nodes) => nodes.map((n) => getComputedStyle(n).color)),
+    ).toEqual(paws);
+    // WebKit rounds translucent pixels differently after a page reload.
+    // Compare the full image on a solid backing, including every cat.
+    const diff = await room.evaluate(async (el: HTMLCanvasElement, src) => {
+      const old = new Image();
+      old.src = src;
+      await old.decode();
+      const canvas = document.createElement('canvas');
+      const { width, height } = el;
+      if (old.width !== width || old.height !== height)
+        throw new Error('Reload changed the room resolution');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d')!;
+      function pixels(image: CanvasImageSource) {
+        ctx.fillRect(0, 0, width, height);
+        ctx.drawImage(image, 0, 0);
+        return ctx.getImageData(0, 0, width, height).data;
+      }
+      const a = pixels(old),
+        b = pixels(el);
+      let peak = 0,
+        total = 0;
+      for (let i = 0; i < a.length; i++) {
+        const delta = Math.abs(a[i] - b[i]);
+        peak = Math.max(peak, delta);
+        total += delta;
+      }
+      return { peak, mean: total / a.length };
+    }, before);
+    expect(diff.peak).toBeLessThanOrEqual(4);
+    expect(diff.mean).toBeLessThan(0.05);
+    await continueFromRoom(page);
+    await expect(page.getByRole('grid')).toHaveAccessibleName(
+      /^Puzzle level 15,/,
+    );
+    await page.reload();
+    await expect(page.getByRole('grid')).toHaveAccessibleName(
+      /^Puzzle level 15,/,
+    );
+    await expect(room).toHaveCount(0);
+  },
+);
+
 // The touch fixture installs a simulated frame clock for paired taps. Keep
 // this entire keyboard path on the browser clock, including the winning key.
 nativeTest(
@@ -586,7 +662,14 @@ test('slow generation keeps the solved board; failure retries from the finished 
       }
       terminate() {}
     }
-    window.Worker = TestWorker as any;
+    // Stall only level generation. Keep the actual room animation running.
+    window.Worker = new Proxy(window.Worker, {
+      construct(Worker, args) {
+        return String(args[0]).includes('levelWorker')
+          ? new TestWorker()
+          : Reflect.construct(Worker, args);
+      },
+    });
   });
   await win(page, isMobile, 23);
   await slideToNext(page);
@@ -669,3 +752,65 @@ test('small 10x10 victory fits and reduced motion removes transition delays', as
     fullPage: true,
   });
 });
+
+for (const mode of ['unsupported', 'stalled'] as const) {
+  nativeTest(
+    `room stays playable when background drawing is ${mode}`,
+    async ({ page }) => {
+      await page.addInitScript((condition) => {
+        if (condition === 'unsupported') {
+          Object.defineProperty(window, 'OffscreenCanvas', {
+            value: undefined,
+          });
+          return;
+        }
+        window.Worker = new Proxy(window.Worker, {
+          construct(Worker, args) {
+            if (!String(args[0]).includes('roomWorker'))
+              return Reflect.construct(Worker, args);
+            return {
+              postMessage() {},
+              terminate() {
+                document.documentElement.dataset.stoppedRoom = 'true';
+              },
+            };
+          },
+        });
+      }, mode);
+      const cells = await start(page, 13, true, true);
+      await page.locator(`[data-cell-index="${cells.at(-1)!}"]`).press('c');
+      const room = page.locator('.room-reveal');
+      await expect(room).toHaveAttribute('data-progress', '0');
+      await rollYarn(page, 0.52, false);
+      await expect(room).toHaveAttribute('data-progress', '52');
+      if (
+        mode === 'stalled' &&
+        (await page.evaluate(
+          () =>
+            typeof OffscreenCanvas !== 'undefined' &&
+            typeof OffscreenCanvas.prototype.transferToImageBitmap ===
+              'function',
+        ))
+      )
+        await expect(page.locator('html')).toHaveAttribute(
+          'data-stopped-room',
+          'true',
+        );
+      await page.mouse.up();
+      await expect(room).toHaveAttribute('data-progress', '0');
+      await rollYarn(page);
+      await expect(room).toHaveAttribute('data-arrivals', 'resting', {
+        timeout: 8000,
+      });
+      const painted = await room.evaluate((el: HTMLCanvasElement) => {
+        const ctx = el.getContext('2d')!;
+        return ctx.getImageData(el.width / 2, el.height / 2, 1, 1).data[3];
+      });
+      expect(painted).toBeGreaterThan(0);
+      await continueFromRoom(page);
+      await expect(page.getByRole('grid')).toHaveAccessibleName(
+        /^Puzzle level 15,/,
+      );
+    },
+  );
+}

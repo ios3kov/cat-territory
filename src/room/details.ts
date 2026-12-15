@@ -1,7 +1,6 @@
 import type { Furnishing } from './atlas';
-import { field, left, surface, top } from './stage';
+import { surface, type Ctx } from './stage';
 
-type Ctx = CanvasRenderingContext2D;
 const ease = (x: number) => {
   const t = Math.max(0, Math.min(1, x));
   return t * t * (3 - 2 * t);
@@ -74,9 +73,8 @@ export function activity(
 }
 
 // Soft oblique window light ties the new pieces to the existing floor.
-// Bake the penumbra once on a small texture, then cache it with the room.
-export function afternoon(index: number) {
-  const width = 288;
+// Match the display buffer so the full window light never needs resampling.
+export function afternoon(index: number, width: number) {
   const sun = surface(width, width, (g) => {
     const offset = (((index * 7) % 9) - 4) * 0.023;
     const x0 = (offset - 0.06) * width;
@@ -118,7 +116,8 @@ export function afternoon(index: number) {
     if (t < 0.47) return;
     g.save();
     g.globalAlpha = 0.72 * ease((t - 0.47) / 0.5);
-    g.drawImage(sun, left, top, field, field);
+    g.resetTransform();
+    g.drawImage(sun, 0, 0);
     g.restore();
   };
 }

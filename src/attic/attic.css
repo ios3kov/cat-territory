@@ -63,7 +63,7 @@ body:after {
   padding: max(8px, var(--safe-top)) 11px max(10px, var(--safe-bottom));
   display: grid;
   place-items: center;
-  overflow: visible;
+  overflow-x: clip;
   min-height: 100dvh;
   height: auto;
 }
@@ -436,8 +436,13 @@ body:after {
 .title-stack:before {
   content: '';
   position: absolute;
-  inset: -28% -3% -21% 41%;
-  background: radial-gradient(ellipse at 70% 43%, #ffc46038, transparent 62%);
+  /* The whole halo fits inside its layer. Only the screen cuts it off. */
+  inset: -45% -25% -25% 40%;
+  background: radial-gradient(
+    ellipse 45% 44% at 52% 48%,
+    #ffc46038,
+    transparent
+  );
   z-index: -2;
   pointer-events: none;
 }
@@ -717,6 +722,8 @@ body:after {
 }
 .app-shell .game-card .action-row button:not(:disabled):active {
   background: #022b2950 !important;
+}
+.app-shell .game-card .action-row button:not(:disabled, .auto-x-action):active {
   transform: translateY(1px);
 }
 .game-card .context-panel {
@@ -1067,6 +1074,14 @@ body:after {
   .game-card .next-level-slide[data-state='resting'] .room-next svg {
     animation: unfold-arrow 290ms cubic-bezier(0.2, 0.85, 0.25, 1) 440ms both;
   }
+}
+/* Restoring the finished scene must not replay the win or wind the yarn. */
+.game-card [data-restored-room] .win-sequence,
+.game-card .next-level-slide[data-restored-room]::before,
+.game-card .next-level-slide[data-restored-room]::after,
+.game-card .next-level-slide[data-restored-room] *,
+.game-card .next-level-slide[data-restored-room] *::before {
+  animation: none !important;
 }
 @keyframes release-rim {
   0%,

@@ -10,6 +10,7 @@ Mobile-first endless logic puzzle built with React, TypeScript and Vite.
 - `useBoardGestures.ts` owns pointer, swipe and double-tap interaction.
 - `logicalEngine.ts` and `puzzleEngine.ts` provide deterministic puzzle logic.
 - `levelWorker.ts` generates puzzles off the main thread.
+- `room/roomWorker.ts` draws the room and kittens at full resolution. `room/frames.ts` retains only the latest pending pose and falls back to the same renderer locally if background drawing fails.
 - `GameBoard.tsx` renders the accessible grid and visual feedback.
 - `serviceWorker.js` and `serviceWorkerUpdates.ts` coordinate offline caching and update readiness across every open client.
 - Local persistence restores the pinned puzzle, board, Undo history and Undo count. Saves read the current game clock.
@@ -38,6 +39,7 @@ npm run test:e2e
 npm run test:feedback:webkit
 npm run test:offline
 npm run profile:check
+npm run profile:gameplay
 npm run audit:prod
 npm run audit:all
 ```
@@ -45,6 +47,8 @@ npm run audit:all
 The Playwright matrix covers desktop, mobile portrait, mobile landscape and WebKit/iPhone profiles. Native touch regressions control application time without changing gesture thresholds.
 
 Performance checks distinguish renderer CPU throttling from Worker generation. These browser profiles do not replace physical-device testing.
+
+`profile:gameplay` also measures swiping, revealing furniture and cat arrivals on levels 14 and 34. It uses a 390 × 844 viewport at 3× density, 6× renderer CPU slowdown and muted audio. Workers run at host speed. Compare several runs on the same machine. `drag` and `cats` report browser callbacks. `catPaints` only counts intervals between callbacks with a new canvas frame during the jumps. None measures physical display refreshes.
 
 Cold 10×10 checks use three fresh browser contexts per level, without cached puzzles or active pins. Each complete grid must enter the DOM within 4,000 ms. This measures generation and mounting; the subsequent assembly animation is excluded.
 

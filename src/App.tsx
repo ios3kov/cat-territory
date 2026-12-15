@@ -227,8 +227,9 @@ function App() {
     boardStageRef.current?.removeAttribute('data-room-exit');
   }, [game.levelIndex]);
   // Only Next level may uncover the next puzzle, even on a cold cache.
-  const seekRoom = useCallback((progress: number, inFrame: boolean) => {
-    room.current?.seek(progress, inFrame);
+  const seekRoom = useCallback<RoomControl['seek']>((progress, follow) => {
+    if (room.current) room.current.seek(progress, follow);
+    else follow?.(progress);
   }, []);
   const currentLevelIndex = game.levelIndex;
   const nextLevel = game.nextLevel;
@@ -391,7 +392,10 @@ function App() {
               coachLabel={coachLabel}
               celebrateCats={game.won}
               roomControl={room}
-              skipAssembly={handoffLevelIndex === game.levelIndex}
+              skipAssembly={
+                game.resumed || handoffLevelIndex === game.levelIndex
+              }
+              restoredRoom={game.restoredRoom}
               onToggleCat={game.gestures.toggleCat}
               onKeyboardMark={game.gestures.keyboardMark}
               onPointerDown={game.gestures.pointerDown}
@@ -557,6 +561,7 @@ function App() {
               </div>
               {(game.won || handoffLevelIndex === game.levelIndex) && (
                 <NextLevelSlide
+                  restored={game.restoredRoom}
                   prepared={transitionPreviewReady}
                   ready={game.won && game.completionReady}
                   onNext={advanceLevel}

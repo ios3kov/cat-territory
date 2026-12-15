@@ -13,6 +13,13 @@ const moduleServer = await createServer({
 });
 const { getLevel } = await moduleServer.ssrLoadModule('/src/infiniteLevels.ts');
 const seededTenByTen = getLevel(33);
+const gameplay = process.argv.includes('--gameplay')
+  ? [13, 33].map((index) => ({
+      index,
+      level: getLevel(index),
+      next: getLevel(index + 1),
+    }))
+  : [];
 await moduleServer.close();
 
 const scenarios = [
@@ -279,10 +286,19 @@ try {
     }
   }
 
+  if (gameplay.length) {
+    const { profileGameplay } = await import('./profile-gameplay.mjs');
+    for (const seed of gameplay) {
+      results.push(
+        await profileGameplay(browser, 'http://127.0.0.1:4175', seed),
+      );
+    }
+  }
   console.log(JSON.stringify(results, null, 2));
   if (process.argv.includes('--check')) {
     const failures = [];
     for (const result of results) {
+      if (result.gameplay) continue;
       if (result.errors.length)
         failures.push(
           `${result.name}: runtime errors: ${result.errors.join('; ')}`,

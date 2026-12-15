@@ -87,6 +87,11 @@ export function planJumps(
 }
 export type Jump = ReturnType<typeof planJumps>[number];
 
+// The tail is the last animated part of a resting cat.
+const tailDuration = 411;
+const tailLead = 12;
+export const settledAt = (c: Jump) => c.relax + tailDuration - tailLead;
+
 function ease(t: number) {
   const x = Math.min(1, Math.max(0, t));
   return x * x * (3 - 2 * x);
@@ -112,7 +117,7 @@ export function jumpAt(c: Jump, ms: number) {
   const reach =
     ease((flight - 0.12) / 0.46) * (1 - ease((flight - 0.77) / 0.23));
   const rest = ease((ms - c.relax) / 355);
-  const tail = ease((ms - c.relax + 12) / 411);
+  const tail = ease((ms - c.relax + tailLead) / tailDuration);
   const weight = 4 * rest * (1 - rest);
   const x = c.sign * (0.065 + c.habit * 0.015) * (1 - stride);
   const y = c.row === 0 ? 0.085 * z : -(c.soft ? 0.17 : 0.135) * (1 - stride);

@@ -66,6 +66,26 @@ async function pauseAfterSetup(page: Page) {
   await page.clock.pauseAt(new Date(now + 1000));
 }
 
+test('Auto X label stays fixed while pressing and switching both ways', async ({
+  page,
+}) => {
+  await start(page);
+  const button = toggle(page);
+  const label = button.getByText('Auto X', { exact: true });
+  await label.waitFor();
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  await button.hover();
+  const initial = await label.boundingBox();
+  expect(initial).not.toBeNull();
+  for (const pressed of ['true', 'false']) {
+    await page.mouse.down();
+    expect(await label.boundingBox()).toEqual(initial);
+    await page.mouse.up();
+    await expect(button).toHaveAttribute('aria-pressed', pressed);
+    expect(await label.boundingBox()).toEqual(initial);
+  }
+});
+
 test('enabling Auto X fills around all existing cats and one Undo restores the board', async ({
   page,
   isMobile,

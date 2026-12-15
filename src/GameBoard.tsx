@@ -1,6 +1,7 @@
 import { Cat, Eraser } from 'lucide-react';
 import {
   memo,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -30,6 +31,7 @@ type Props = {
   celebrateCats?: boolean;
   roomControl?: RefObject<RoomControl | null>;
   skipAssembly?: boolean;
+  restoredRoom?: boolean;
   preview?: boolean;
   onToggleCat: (idx: number) => void;
   onKeyboardMark: (idx: number) => void;
@@ -164,6 +166,22 @@ const stitches = [
   ['one', 'M5.6 5.2 Q12.6 11.1 18.7 18.6'],
   ['two', 'M18.6 5.5 Q10.8 11.8 5.3 18.5'],
 ] as const;
+// After the drawing animation, share one vector image across all marked
+// cells. Keep the same paths, edges and highlights as the moving strokes.
+const finishedStitch =
+  'data:image/svg+xml,' +
+  encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke-linecap="round">' +
+      stitches
+        .map(
+          ([, d]) =>
+            `<path d="${d}" transform="translate(0 .8)" stroke="#461f0e" stroke-width="4.6" stroke-opacity=".78"/>` +
+            `<path d="${d}" stroke="#774127" stroke-width="3.9"/>` +
+            `<path d="${d}" transform="translate(0 -.85)" stroke="#ffc987" stroke-width="1.15" stroke-opacity=".54"/>`,
+        )
+        .join('') +
+      '</svg>',
+  );
 function MarkX({
   drawn = false,
   swipe = false,
@@ -175,6 +193,10 @@ function MarkX({
   erase?: boolean;
   hint?: boolean;
 }) {
+  if (!drawn && !hint && !erase)
+    return (
+      <img className="mark-x" alt="" draggable={false} src={finishedStitch} />
+    );
   return (
     <svg
       className={
@@ -205,6 +227,213 @@ function MarkX({
     </svg>
   );
 }
+
+type CellProps = Pick<
+  Props,
+  | 'onPointerDown'
+  | 'onPointerEnd'
+  | 'onPointerCancel'
+  | 'onToggleCat'
+  | 'onKeyboardMark'
+  | 'coachLabel'
+  | 'preview'
+> & {
+  idx: number;
+  size: number;
+  region: number;
+  color: string;
+  value: CellState;
+  coat: number;
+  starter: boolean;
+  feedback?: CellFeedbackMap[number];
+  order?: number;
+  personality: number;
+  excluded: boolean;
+  hinted: boolean;
+  targeted: boolean;
+  coached: boolean;
+  mistake: boolean;
+  correct: boolean;
+  focused: boolean;
+  setFocusIndex: (index: number) => void;
+  moveFocus: (index: number, step: number) => number;
+};
+
+// Keep untouched buttons and stitches out of swipe and auto-mark updates.
+const BoardCell = memo(function BoardCell({
+  idx,
+  size,
+  region,
+  color,
+  value,
+  coat,
+  starter,
+  feedback,
+  order,
+  personality,
+  excluded,
+  hinted,
+  targeted,
+  coached,
+  mistake,
+  correct,
+  focused,
+  setFocusIndex,
+  moveFocus,
+  coachLabel,
+  preview,
+  onPointerDown,
+  onPointerEnd,
+  onPointerCancel,
+  onToggleCat,
+  onKeyboardMark,
+}: CellProps) {
+  const rowIndex = Math.floor(idx / size),
+    colIndex = idx % size,
+    celebrating = order !== undefined;
+  const style: CellStyle = {
+    backgroundColor: color,
+    '--hue': color,
+    '--fiber': `${(idx * 31) % 100}% ${(idx * 59) % 100}%`,
+  };
+  if (celebrating) style['--cat-delay'] = `${order * 34}ms`;
+  if (feedback?.delayMs) style['--feedback-delay'] = `${feedback.delayMs}ms`;
+  if (value === 2) {
+    style['--cat-idle-delay'] = `${-((idx * 0.71) % 8)}s`;
+    style['--cat-blink-delay'] = `${-((idx * 0.43) % 6)}s`;
+    style['--cat-tempo'] = `${coat * 137}ms`;
+  }
+  const contents = (
+    <>
+      {(excluded || targeted) && (
+        <span className="move-marker" aria-hidden="true">
+          {excluded ? <MarkX hint /> : value === 0 ? <Cat /> : <Eraser />}
+        </span>
+      )}
+      {value === 1 && (
+        <MarkX
+          drawn={feedback?.kind === 'paint' || feedback?.kind === 'swipe-paint'}
+          swipe={feedback?.kind === 'swipe-paint'}
+        />
+      )}{' '}
+      {value === 0 &&
+        (feedback?.kind === 'erase' || feedback?.kind === 'swipe-erase') && (
+          <MarkX
+            key={`erase-${feedback.token}`}
+            erase
+            swipe={feedback.kind === 'swipe-erase'}
+          />
+        )}{' '}
+      {value === 2 && (
+        <span
+          data-coat={coat}
+          aria-hidden="true"
+          className={`cat-face live-cat cat-personality-${personality} ${celebrating ? 'celebrating-cat' : ''}`}
+        >
+          <span className="cat-head-turn">
+            <span className="cat-idle-body">
+              {!celebrating && !preview && !mistake && (
+                <CatExpression coat={coat} />
+              )}
+            </span>
+          </span>
+        </span>
+      )}{' '}
+      {coached && value !== 2 && coachLabel && (
+        <span className="gesture-coach" aria-hidden="true">
+          {coachLabel}
+        </span>
+      )}
+    </>
+  );
+  return (
+    <button
+      className={classes(
+        'cell',
+        starter && 'starter',
+        mistake && 'mistake-cell',
+        correct && 'correct-cell',
+        hinted && 'hint-cell',
+        targeted && 'hint-target',
+        excluded && 'hint-excluded',
+        coached && 'gesture-coach-cell',
+        feedback && `feedback-${feedback.kind}`,
+        feedback && `feedback-phase-${feedback.token % 2}`,
+        celebrating && 'win-sequence',
+      )}
+      type="button"
+      role="gridcell"
+      aria-rowindex={rowIndex + 1}
+      aria-colindex={colIndex + 1}
+      tabIndex={!starter && focused ? 0 : -1}
+      disabled={starter}
+      aria-label={cellAriaLabel({
+        rowIndex,
+        colIndex,
+        region,
+        value,
+        starter,
+        excluded,
+        hintTarget: targeted,
+        hintCell: hinted,
+      })}
+      data-cell-index={idx}
+      data-region={region}
+      onFocus={() => setFocusIndex(idx)}
+      onPointerDown={(e) => {
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        if (starter) return;
+        onPointerDown(idx, e.clientX, e.clientY, e.pointerType);
+        try {
+          e.currentTarget.setPointerCapture(e.pointerId);
+        } catch {
+          /* Pointer capture may be unavailable after a cancelled pointer event. */
+        }
+      }}
+      onPointerUp={onPointerEnd}
+      onPointerCancel={onPointerCancel}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        if (!starter) onToggleCat(idx);
+      }}
+      onKeyDown={(e) => {
+        let target = idx;
+        if (e.key.startsWith('Arrow')) e.preventDefault();
+        if (e.key === 'ArrowLeft' && colIndex > 0) target = moveFocus(idx, -1);
+        else if (e.key === 'ArrowRight' && colIndex < size - 1)
+          target = moveFocus(idx, 1);
+        else if (e.key === 'ArrowUp' && rowIndex > 0)
+          target = moveFocus(idx, -size);
+        else if (e.key === 'ArrowDown' && rowIndex < size - 1)
+          target = moveFocus(idx, size);
+        if (target !== idx) {
+          e.preventDefault();
+          setFocusIndex(target);
+          e.currentTarget
+            .closest('[role="grid"]')
+            ?.querySelector<HTMLButtonElement>(`[data-cell-index="${target}"]`)
+            ?.focus();
+          return;
+        }
+        if ((e.key === 'Enter' || e.key === ' ') && !starter) {
+          e.preventDefault();
+          onKeyboardMark(idx);
+        } else if (e.key.toLowerCase() === 'c' && !starter) {
+          e.preventDefault();
+          onToggleCat(idx);
+        }
+      }}
+      onClick={(e) => {
+        e.preventDefault();
+        if (e.detail === 0 && !starter) onKeyboardMark(idx);
+      }}
+      style={style}
+    >
+      {contents}
+    </button>
+  );
+});
+
 function GameBoardView({
   board,
   level,
@@ -220,6 +449,7 @@ function GameBoardView({
   celebrateCats = false,
   roomControl,
   skipAssembly = false,
+  restoredRoom = false,
   preview,
   onToggleCat,
   onKeyboardMark,
@@ -317,21 +547,25 @@ function GameBoardView({
       clearTimeout(timer);
     };
   }, [level.id, size, starterCats]);
-  const moveFocus = (start: number, step: number) => {
-    let target = start + step;
-    while (target >= 0 && target < size * size && starterCats.has(target))
-      target += step;
-    return target >= 0 &&
-      target < size * size &&
-      (Math.abs(step) !== 1 ||
-        Math.floor(target / size) === Math.floor(start / size))
-      ? target
-      : start;
-  };
+  const moveFocus = useCallback(
+    (start: number, step: number) => {
+      let target = start + step;
+      while (target >= 0 && target < size * size && starterCats.has(target))
+        target += step;
+      return target >= 0 &&
+        target < size * size &&
+        (Math.abs(step) !== 1 ||
+          Math.floor(target / size) === Math.floor(start / size))
+        ? target
+        : start;
+    },
+    [size, starterCats],
+  );
   return (
     <div
       ref={wrapRef}
       className={classes('board-wrap', assembling && 'unrolling')}
+      data-restored-room={restoredRoom || undefined}
       style={rollColors}
       onAnimationEnd={(e) => {
         if (e.animationName === 'field-roll') setAssembling(false);
@@ -372,169 +606,38 @@ function GameBoardView({
         {level.regions.map((row, rowIndex) => (
           <div role="row" key={rowIndex} style={{ display: 'contents' }}>
             {row.map((region, colIndex) => {
-              const idx = indexOf(rowIndex, colIndex, size),
-                value = mistakeCell === idx ? 2 : board[idx],
-                coat = coats[rowIndex] ?? 0,
-                starter = starterCats.has(idx),
-                feedback = cellFeedback[idx],
-                celebrating = celebrateCats && value === 2;
-              const style: CellStyle = {
-                backgroundColor: regionColors[region],
-                '--hue': regionColors[region],
-                '--fiber': `${(idx * 31) % 100}% ${(idx * 59) % 100}%`,
-              };
-              if (celebrating)
-                style['--cat-delay'] = `${(catOrder.get(idx) ?? 0) * 34}ms`;
-              if (feedback?.delayMs)
-                style['--feedback-delay'] = `${feedback.delayMs}ms`;
-              if (value === 2) {
-                style['--cat-idle-delay'] = `${-((idx * 0.71) % 8)}s`;
-                style['--cat-blink-delay'] = `${-((idx * 0.43) % 6)}s`;
-                style['--cat-tempo'] = `${coat * 137}ms`;
-              }
-              const contents = (
-                <>
-                  {(excludedSet.has(idx) || hintTarget === idx) && (
-                    <span className="move-marker" aria-hidden="true">
-                      {excludedSet.has(idx) ? (
-                        <MarkX hint />
-                      ) : value === 0 ? (
-                        <Cat />
-                      ) : (
-                        <Eraser />
-                      )}
-                    </span>
-                  )}
-                  {value === 1 && (
-                    <MarkX
-                      key={`x-${feedback?.token ?? 'steady'}`}
-                      drawn={
-                        feedback?.kind === 'paint' ||
-                        feedback?.kind === 'swipe-paint'
-                      }
-                      swipe={feedback?.kind === 'swipe-paint'}
-                    />
-                  )}{' '}
-                  {value === 0 &&
-                    (feedback?.kind === 'erase' ||
-                      feedback?.kind === 'swipe-erase') && (
-                      <MarkX
-                        key={`erase-${feedback.token}`}
-                        erase
-                        swipe={feedback.kind === 'swipe-erase'}
-                      />
-                    )}{' '}
-                  {value === 2 && (
-                    <span
-                      data-coat={coat}
-                      aria-hidden="true"
-                      className={`cat-face live-cat cat-personality-${catPersonalities.get(idx) ?? idx % 4} ${celebrateCats ? 'celebrating-cat' : ''}`}
-                    >
-                      <span className="cat-head-turn">
-                        <span className="cat-idle-body">
-                          {!celebrating && !preview && mistakeCell !== idx && (
-                            <CatExpression coat={coat} />
-                          )}
-                        </span>
-                      </span>
-                    </span>
-                  )}{' '}
-                  {coachCell === idx && value !== 2 && coachLabel && (
-                    <span className="gesture-coach" aria-hidden="true">
-                      {coachLabel}
-                    </span>
-                  )}
-                </>
-              );
+              const idx = indexOf(rowIndex, colIndex, size);
+              const mistake = mistakeCell === idx;
               return (
-                <button
-                  className={classes(
-                    'cell',
-                    starter && 'starter',
-                    mistakeCell === idx && 'mistake-cell',
-                    correctCell === idx && 'correct-cell',
-                    hintCellSet.has(idx) && 'hint-cell',
-                    hintTarget === idx && 'hint-target',
-                    excludedSet.has(idx) && 'hint-excluded',
-                    coachCell === idx && 'gesture-coach-cell',
-                    feedback && `feedback-${feedback.kind}`,
-                    feedback && `feedback-phase-${feedback.token % 2}`,
-                    celebrating && 'win-sequence',
-                  )}
-                  key={`${rowIndex}-${colIndex}`}
-                  type="button"
-                  role="gridcell"
-                  aria-rowindex={rowIndex + 1}
-                  aria-colindex={colIndex + 1}
-                  tabIndex={!starter && idx === focusIndex ? 0 : -1}
-                  disabled={starter}
-                  aria-label={cellAriaLabel({
-                    rowIndex,
-                    colIndex,
-                    region,
-                    value,
-                    starter,
-                    excluded: excludedSet.has(idx),
-                    hintTarget: hintTarget === idx,
-                    hintCell: hintCellSet.has(idx),
-                  })}
-                  data-cell-index={idx}
-                  data-region={region}
-                  onFocus={() => setFocusIndex(idx)}
-                  onPointerDown={(e) => {
-                    if (e.pointerType === 'mouse' && e.button !== 0) return;
-                    if (starter) return;
-                    onPointerDown(idx, e.clientX, e.clientY, e.pointerType);
-                    try {
-                      e.currentTarget.setPointerCapture(e.pointerId);
-                    } catch {
-                      /* Pointer capture may be unavailable after a cancelled pointer event. */
-                    }
-                  }}
-                  onPointerUp={onPointerEnd}
+                <BoardCell
+                  key={idx}
+                  idx={idx}
+                  size={size}
+                  region={region}
+                  color={regionColors[region]}
+                  value={mistake ? 2 : board[idx]}
+                  coat={coats[rowIndex] ?? 0}
+                  starter={starterCats.has(idx)}
+                  feedback={cellFeedback[idx]}
+                  order={catOrder.get(idx)}
+                  personality={catPersonalities.get(idx) ?? idx % 4}
+                  excluded={excludedSet.has(idx)}
+                  hinted={hintCellSet.has(idx)}
+                  targeted={hintTarget === idx}
+                  coached={coachCell === idx}
+                  mistake={mistake}
+                  correct={correctCell === idx}
+                  focused={idx === focusIndex}
+                  setFocusIndex={setFocusIndex}
+                  moveFocus={moveFocus}
+                  coachLabel={coachCell === idx ? coachLabel : undefined}
+                  preview={preview}
+                  onPointerDown={onPointerDown}
+                  onPointerEnd={onPointerEnd}
                   onPointerCancel={onPointerCancel}
-                  onContextMenu={(e) => {
-                    e.preventDefault();
-                    if (!starter) onToggleCat(idx);
-                  }}
-                  onKeyDown={(e) => {
-                    let target = idx;
-                    if (e.key.startsWith('Arrow')) e.preventDefault();
-                    if (e.key === 'ArrowLeft' && colIndex > 0)
-                      target = moveFocus(idx, -1);
-                    else if (e.key === 'ArrowRight' && colIndex < size - 1)
-                      target = moveFocus(idx, 1);
-                    else if (e.key === 'ArrowUp' && rowIndex > 0)
-                      target = moveFocus(idx, -size);
-                    else if (e.key === 'ArrowDown' && rowIndex < size - 1)
-                      target = moveFocus(idx, size);
-                    if (target !== idx) {
-                      e.preventDefault();
-                      setFocusIndex(target);
-                      e.currentTarget
-                        .closest('[role="grid"]')
-                        ?.querySelector<HTMLButtonElement>(
-                          `[data-cell-index="${target}"]`,
-                        )
-                        ?.focus();
-                      return;
-                    }
-                    if ((e.key === 'Enter' || e.key === ' ') && !starter) {
-                      e.preventDefault();
-                      onKeyboardMark(idx);
-                    } else if (e.key.toLowerCase() === 'c' && !starter) {
-                      e.preventDefault();
-                      onToggleCat(idx);
-                    }
-                  }}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    if (e.detail === 0 && !starter) onKeyboardMark(idx);
-                  }}
-                  style={style}
-                >
-                  {contents}
-                </button>
+                  onToggleCat={onToggleCat}
+                  onKeyboardMark={onKeyboardMark}
+                />
               );
             })}
           </div>
@@ -542,6 +645,7 @@ function GameBoardView({
       </div>
       {celebrateCats && (
         <RoomReveal
+          restored={restoredRoom}
           key={`room-${level.id}`}
           control={roomControl}
           level={level}

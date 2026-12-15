@@ -17,6 +17,7 @@ import {
   jumpAt,
   planJumps,
   roomTime,
+  settledAt,
 } from '../src/room/jumps';
 import { levelData } from './helpers/generatedLevel';
 import { rollYarn } from './helpers/slide';
@@ -393,6 +394,9 @@ test('the cats jump onto the completed room and land in their solution cells', (
     for (const c of jumps) {
       expect(c.face).toBe(faces[c.row]);
       expect(c.peek).toBeGreaterThanOrEqual(firstPeek);
+      expect(settledAt(c)).toBeLessThanOrEqual(duration);
+      expect(jumpAt(c, settledAt(c))).toEqual(jumpAt(c, duration));
+      expect(jumpAt(c, settledAt(c) - 1)!.tail).toBeLessThan(1);
       expect(jumpAt(c, furnishedAt)).toBeNull();
       const t = (c.launch + c.touch) / 2;
       const leap = jumpAt(c, t)!;

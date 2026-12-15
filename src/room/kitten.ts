@@ -1,7 +1,6 @@
-import { surface, type Source } from './stage';
+import { surface, type Ctx, type Source, type Surface } from './stage';
 import { jumpAt, type Jump, type Motion } from './jumps';
 
-type Ctx = CanvasRenderingContext2D;
 type Point = [number, number];
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 
@@ -64,7 +63,7 @@ function bead(color: string, striped?: string) {
     g.fill(nap[1]);
   });
 }
-const cache = new Map<string, HTMLCanvasElement>();
+const cache = new Map<string, Surface>();
 function material(color: string, stripes?: string) {
   const id = color + (stripes ?? '');
   if (!cache.has(id)) cache.set(id, bead(color, stripes));
@@ -269,17 +268,15 @@ function drawKitten(g: Ctx, c: Jump, m: Motion, heads: Source) {
     }
 }
 
-export function kitten(c: Jump, heads: Source, shadow: Source) {
-  const frame = surface(288, 288, () => {});
-  const ctx = frame.getContext('2d')!;
-  ctx.imageSmoothingQuality = 'high';
-  let resting = false;
-  return (g: Ctx, time: number, step: number) => {
+export function kitten(heads: Source, shadow: Source) {
+  let frame: Surface | undefined;
+  return (g: Ctx, c: Jump, time: number, step: number) => {
     const m = jumpAt(c, time);
     if (!m) return;
     const { x, y, z, scale, turn, opacity } = m;
     g.save();
     g.translate(x * step, y * step);
+    g.imageSmoothingQuality = 'medium';
     g.globalAlpha = opacity * (0.94 - 0.54 * z);
     spot(
       g,
@@ -310,13 +307,21 @@ export function kitten(c: Jump, heads: Source, shadow: Source) {
       g.globalAlpha = opacity;
     }
     // A single sampling path prevents a sharpness change on the final frame.
-    if (!resting || m.tail < 1) {
-      ctx.setTransform(2.4, 0, 0, 2.4, 144, 144);
-      ctx.clearRect(-60, -60, 120, 120);
-      drawKitten(ctx, c, m, heads);
-      resting = m.tail === 1;
-    }
+    frame ??= surface(288, 288, (ctx) => {
+      ctx.imageSmoothingQuality = 'high';
+    });
+    const ctx = frame.getContext('2d')!;
+    ctx.setTransform(2.4, 0, 0, 2.4, 144, 144);
+    ctx.clearRect(-60, -60, 120, 120);
+    drawKitten(ctx, c, m, heads);
+    g.imageSmoothingQuality = 'high';
     g.drawImage(frame, -60, -60, 120, 120);
     g.restore();
+    // WebKit samples a reused source differently when several final poses
+    // land in one frame on reload. Retire its pixels once the tail stops.
+    if (m.tail === 1) {
+      frame.width = 0;
+      frame = undefined;
+    }
   };
 }

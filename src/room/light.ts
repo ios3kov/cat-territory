@@ -1,6 +1,6 @@
 // The light, the game pieces and the furniture all sample the same distance
 // from the lower left corner. No independent timers while dragging.
-import { field, left, top } from './stage';
+import { field, left, top, type Ctx } from './stage';
 
 const east = 0.77,
   north = 1 - east;
@@ -72,7 +72,6 @@ export function followRoll(
   return Math.min(target, progress + Math.max(step, catchUp));
 }
 
-type Ctx = CanvasRenderingContext2D;
 export function roomLight(n: number) {
   // Only a few highlights catch the bevels. Positions, drift and falloff are
   // functions of travel so winding back passes through the very same frame.

@@ -2,18 +2,24 @@ import { artWidth, atlas, sofaBands, type Item } from './atlas';
 import { planRoom, isTable, artSize } from './plan';
 import { activity, afternoon } from './details';
 import { kitten } from './kitten';
-import { planJumps, furnishedAt } from './jumps';
+import { planJumps, furnishedAt, duration, settledAt } from './jumps';
 import { decorate, type Accent } from './accents';
-
-type Ctx = CanvasRenderingContext2D;
-type ImageSource = HTMLImageElement | HTMLCanvasElement;
+import { lightAt, roomLight } from './light';
+import {
+  field,
+  left,
+  top,
+  surface,
+  textureCache,
+  type Ctx,
+  type Source as ImageSource,
+  type Surface,
+} from './stage';
 const clamp = (t: number) => Math.min(1, Math.max(0, t));
 function smooth(t: number) {
   const v = clamp(t);
   return v * v * (3 - 2 * v);
 }
-import { field, left, top, surface, textureCache } from './stage';
-import { lightAt, roomLight } from './light';
 export { duration } from './jumps';
 
 // Keep all layout measurements in design pixels. Only sample coordinates
@@ -99,15 +105,20 @@ function bakeShadow(image: ImageSource, item: Item, blur: number) {
   const seat = sofa(image, item);
   const w = artWidth(item),
     h = rect[3];
+  // WebKit clips the blur to a cropped atlas rectangle. Include the
+  // transparent margin in the source bitmap before casting the shadow.
   const pad = 12;
-  return surface(w / 4 + pad * 2, h / 4 + pad * 2, (g) => {
-    g.shadowColor = '#3e1201';
-    g.shadowBlur = blur;
+  const mask = surface(w / 4 + pad * 2, h / 4 + pad * 2, (g) => {
     if (seat) g.drawImage(seat, pad, pad, w / 4, h / 4);
     else sprite(g, image, ...rect, pad, pad, w / 4, h / 4);
     g.globalCompositeOperation = 'source-in';
     g.fillStyle = '#351203';
     g.fillRect(0, 0, g.canvas.width, g.canvas.height);
+  });
+  return surface(mask.width, mask.height, (g) => {
+    g.shadowColor = '#351203';
+    g.shadowBlur = blur;
+    g.drawImage(mask, 0, 0);
   });
 }
 
@@ -119,7 +130,7 @@ function drawRug(
   h: number,
   t: number,
   reverse: boolean,
-  shade: HTMLCanvasElement,
+  shade: Surface,
 ) {
   const roll = smooth(t);
   const edge = h * (roll - 0.5),
@@ -130,6 +141,10 @@ function drawRug(
   g.clip();
   // Reuse the baked shadow as the clipping edge moves.
   const pad = (48 * w) / atlas[item][2];
+  // These silhouettes already carry their blur. Use linear interpolation
+  // for soft shadows only. Keep full detail on the original artwork.
+  g.save();
+  g.imageSmoothingQuality = 'medium';
   g.globalAlpha = 0.6;
   g.drawImage(
     shade,
@@ -138,7 +153,7 @@ function drawRug(
     w + 2 * pad,
     h + 2 * pad,
   );
-  g.globalAlpha = 1;
+  g.restore();
   sprite(g, img, ...crop(item), -w / 2, -h / 2, w, h);
   g.restore();
   if (radius < 0.3) return;
@@ -218,7 +233,7 @@ function flight(u: number, bounce: number) {
   }
   return 0;
 }
-type PaintedAccent = Accent & { shade: HTMLCanvasElement };
+type PaintedAccent = Accent & { shade: Surface };
 function drawAccent(
   g: Ctx,
   img: ImageSource,
@@ -287,6 +302,7 @@ function drawAccent(
   g.translate((d.x - 0.5) * w + shift, (d.y - 0.5) * h);
   const alpha = g.globalAlpha * smooth(t / 0.23);
   g.save();
+  g.imageSmoothingQuality = 'medium';
   g.globalAlpha = alpha * (0.48 - 0.3 * lift);
   g.translate(-width * 0.022 - dz * 0.17, height * 0.045 + dz * 0.24);
   g.rotate(rotation);
@@ -365,7 +381,10 @@ export function createPainter(
   const px = g.canvas.width;
   const ratio = px / field;
   const light = roomLight(n);
-  const windowLight = afternoon(index);
+  let windowLight: ReturnType<typeof afternoon> | undefined = afternoon(
+    index,
+    px,
+  );
   const parts = planRoom(n, index, board);
   // A piece opens only once the wave has reached its footprint.
   // Reserve a separate beat for the table on the laid rug.
@@ -435,12 +454,20 @@ export function createPainter(
     ctx.fillRect(0, 0, 96, 96);
   });
   const cats = planJumps(index, board, parts).map((c) => ({
-    ...c,
+    jump: c,
     cx: left + (c.col + 0.5 + c.offset.x) * step,
     cy: top + (c.row + 0.5 + c.offset.y) * step,
-    draw: kitten(c, faces, footprint),
   }));
-  function drawPiece(p: (typeof pieces)[number], ms: number) {
+  // Only one 288 px working surface is needed, even for ten arrivals.
+  const drawKitten = kitten(faces, footprint);
+  function drawCat(ctx: Ctx, cat: (typeof cats)[number], time: number) {
+    ctx.save();
+    ctx.setTransform(ratio, 0, 0, ratio, -left * ratio, -top * ratio);
+    ctx.translate(cat.cx, cat.cy);
+    drawKitten(ctx, cat.jump, time, step);
+    ctx.restore();
+  }
+  function drawPiece(g: Ctx, p: (typeof pieces)[number], ms: number) {
     const { item, kind, w, h, x, y, delay, depth } = p;
     const age = (ms - delay) * p.rate;
     const small = kind === 'decor';
@@ -488,6 +515,7 @@ export function createPainter(
     g.save();
     g.translate(x - 5 * cast - hop * 0.23, y + 8 * cast + hop * 0.34);
     g.scale(zoom, zoom);
+    g.imageSmoothingQuality = 'medium';
     g.globalAlpha = alpha * (0.52 - 0.25 * close);
     g.drawImage(p.far, -w / 2 - pad, -h / 2 - pad, w + 2 * pad, h + 2 * pad);
     g.globalAlpha = alpha * close * 0.79;
@@ -513,33 +541,48 @@ export function createPainter(
           (0.08 + 0.19 * Math.exp(-(((u - 1.3) / 0.49) ** 2))),
       );
   }
-  // Cache only the fully settled room. Seeking backwards always uses the
-  // original time-dependent scenery, including the roll edge and soft shadows.
-  let furnished: HTMLCanvasElement | undefined;
+  function drawRoom(ctx: Ctx, ms: number) {
+    ctx.setTransform(ratio, 0, 0, ratio, -left * ratio, -top * ratio);
+    light(ctx, ms / span);
+    for (const p of pieces) if (p.kind === 'rug') drawPiece(ctx, p, ms);
+    for (const p of pieces) if (p.kind !== 'rug') drawPiece(ctx, p, ms);
+    windowLight ??= afternoon(index, px);
+    windowLight(ctx, ms / span);
+  }
+  // Draw the settled backdrop once, without reading back the display canvas.
+  // Use the same compositing path for the last animation frame and reloads.
+  let furnished: Surface | undefined;
+  let settled = 0;
+  let previousTime = -1;
   return (time: number) => {
+    if (time === previousTime) return;
+    if (time < previousTime && settled) {
+      settled = 0;
+      furnished = undefined;
+    }
+    previousTime = time;
     g.resetTransform();
     g.clearRect(0, 0, px, px);
     if (time <= 0) return;
-    if (furnished && time >= furnishedAt) {
-      g.drawImage(furnished, 0, 0);
-      g.setTransform(ratio, 0, 0, ratio, -left * ratio, -top * ratio);
-    } else {
-      const ms = Math.min(1, time / furnishedAt) * span;
-      g.setTransform(ratio, 0, 0, ratio, -left * ratio, -top * ratio);
-      light(g, ms / span);
-      for (const p of pieces) if (p.kind === 'rug') drawPiece(p, ms);
-      for (const p of pieces) if (p.kind !== 'rug') drawPiece(p, ms);
-      windowLight(g, ms / span);
-      if (time >= furnishedAt) {
-        furnished = surface(px, px, (ctx) => ctx.drawImage(g.canvas, 0, 0));
-      }
+    if (time < furnishedAt) {
+      drawRoom(g, (time / furnishedAt) * span);
+      return;
     }
-    if (time > furnishedAt)
-      for (const c of cats) {
-        g.save();
-        g.translate(c.cx, c.cy);
-        c.draw(g, time, step);
-        g.restore();
-      }
+    furnished ??= surface(px, px, (ctx) => {
+      ctx.imageSmoothingQuality = 'high';
+      drawRoom(ctx, span);
+    });
+    if (time > furnishedAt) windowLight = undefined;
+    // Fold only the settled prefix into the backdrop, preserving overlap order.
+    while (settled < cats.length && time >= settledAt(cats[settled].jump)) {
+      drawCat(furnished.getContext('2d')!, cats[settled], time);
+      settled++;
+    }
+    g.drawImage(furnished, 0, 0);
+    if (time >= duration) furnished = undefined;
+    for (let i = settled; i < cats.length; i++) {
+      if (time <= cats[i].jump.peek) break;
+      drawCat(g, cats[i], time);
+    }
   };
 }
