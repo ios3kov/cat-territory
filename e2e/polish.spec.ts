@@ -98,6 +98,68 @@ test('sound setting persists and game emits no runtime errors', async ({
   expect(errors).toEqual([]);
 });
 
+test('help and progress accept Escape as soon as they appear', async ({
+  page,
+}) => {
+  await start(page);
+  for (const name of ['How to play', /Progress and achievements/]) {
+    const opener = page.getByRole('button', { name });
+    await page.evaluate(() => {
+      // Observe the first commit, before a later effect can rescue focus.
+      const observer = new MutationObserver(() => {
+        const dialog = document.querySelector('.system-modal');
+        if (!dialog) return;
+        observer.disconnect();
+        dialog.setAttribute(
+          'data-initial-focus',
+          String(
+            dialog.querySelector('.close-button') === document.activeElement,
+          ),
+        );
+      });
+      observer.observe(document.body, { childList: true, subtree: true });
+    });
+    await opener.click();
+    await expect(page.locator('.system-modal')).toHaveAttribute(
+      'data-initial-focus',
+      'true',
+    );
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(opener).toBeFocused();
+  }
+});
+
+test('cancelling a pending dialog restores the opener', async ({ page }) => {
+  let resume!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    resume = resolve;
+  });
+  await page.route(
+    /\/GameDialogs(?:-[\w-]+)?\.(?:tsx|js)(?:\?.*)?$/,
+    async (route) => {
+      await pending;
+      await route.continue();
+    },
+  );
+  try {
+    await start(page);
+    const opener = page.getByRole('button', { name: 'How to play' });
+    await opener.click();
+    await expect(page.getByRole('button', { name: 'Cancel' })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(opener).toBeFocused();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    resume();
+    await opener.click();
+    await expect(
+      page.getByRole('button', { name: 'Close rules' }),
+    ).toBeFocused();
+  } finally {
+    resume();
+  }
+});
+
 test('dialogs trap focus and achievements remain readable', async ({
   page,
 }) => {
@@ -146,6 +208,7 @@ test('late board is responsive while the worker generates and has no overflow', 
     page.getByRole('dialog', { name: 'Give every cat its own territory.' }),
   ).toBeVisible();
   await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.getByRole('button', { name: 'Hint', exact: true }).click();
   await geometry(page);
 });

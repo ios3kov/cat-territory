@@ -269,9 +269,6 @@
   color: #526742;
 }
 .board-stage {
-  --p: var(--level-transition-progress, 0);
-  --old-front: calc(var(--p) * 1.25);
-  --new-front: calc((var(--p) - 0.08) * 1.0869565);
   position: relative;
   display: grid;
   place-items: center;
@@ -285,24 +282,6 @@
 }
 .board-transition-new-layer {
   pointer-events: none;
-}
-.cell.board-transition-old,
-.cell.board-transition-new {
-  will-change: transform, opacity;
-  transform-origin: center;
-}
-.cell.board-transition-old {
-  --delta: calc(var(--transition-cell) - var(--old-front));
-  opacity: clamp(0, calc(var(--delta) * 8 + 0.5), 1);
-  transform: scale(clamp(0.86, calc(var(--delta) * 1.8 + 0.95), 1));
-}
-.cell.board-transition-new {
-  --delta: calc(var(--new-front) - var(--transition-cell));
-  opacity: clamp(0, calc(var(--delta) * 8 + 0.5), 1);
-  transform: scale(clamp(0.86, calc(var(--delta) * 1.8 + 0.95), 1));
-}
-.board-assembling .cell.board-transition-new {
-  animation: none !important;
 }
 .board .celebrating-cat .cat-idle-body {
   animation: cat-victory 2.4s ease-in-out infinite;

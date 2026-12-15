@@ -11,6 +11,8 @@ const RUN_START_INDEX = 24,
   GENERATED_CACHE_LIMIT = 12,
   PERSISTED_LEVEL_PREFIX = 'cat-territory-generated-v5-';
 
+export const FIRST_TEN_BY_TEN_INDEX = RUN_START_INDEX + 9;
+
 const adjectives = [
     'Moonlit',
     'Velvet',
@@ -104,11 +106,11 @@ function levelPlan(levelIndex: number): LevelPlan {
   const offset = i - RUN_START_INDEX;
   let size: number;
   if (offset < 4) size = 8;
-  else if (offset < 9) size = 9;
+  else if (i < FIRST_TEN_BY_TEN_INDEX) size = 9;
   else if (isMoonRun(i)) size = 10;
   else {
     const wave = [9, 10, 10, 9, 10, 10] as const;
-    size = wave[(offset - 9) % wave.length];
+    size = wave[(i - FIRST_TEN_BY_TEN_INDEX) % wave.length];
   }
   return {
     size,

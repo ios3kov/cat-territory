@@ -280,7 +280,9 @@ test.describe('CAT TERRITORY production flows', () => {
       name: /Progress and achievements/i,
     });
     await progress.click();
-    await expect(page.getByLabel('Territory Journal')).toBeVisible();
+    await expect(
+      page.getByRole('region', { name: 'Progress overview' }),
+    ).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(progress).toBeFocused();
   });

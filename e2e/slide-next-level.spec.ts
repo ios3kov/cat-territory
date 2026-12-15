@@ -1,7 +1,7 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, test as nativeTest, type Page } from '@playwright/test';
 import { getLevel } from '../src/infiniteLevels';
 import { duration as roomDuration } from '../src/room/jumps';
-import { continueFromRoom, slideToNext } from './helpers/slide';
+import { continueFromRoom, rollYarn, slideToNext } from './helpers/slide';
 import { test, toggleCat } from './helpers/cat';
 
 // These end-to-end cases now include the real room reveal, the cat arrivals
@@ -136,35 +136,39 @@ test('victory slider matches the action row with a round yarn handle', async ({
   );
 });
 
-test('keyboard and assistive users can continue without changing the drag contract', async ({
-  page,
-  isMobile,
-}) => {
-  await win(page, isMobile);
-  const fallback = page.getByRole('button', { name: 'Reveal the room' });
-  await expect(fallback).toHaveCount(1);
-  await fallback.focus();
-  await expect(fallback).toBeFocused();
-  await page.keyboard.press('Enter');
-  const next = page.getByRole('button', { name: 'Next level', exact: true });
-  // The action is mounted only after the last landing. Check the two
-  // animation stages separately from focus transfer, on the real frame clock.
-  await expect(track(page)).toHaveAttribute(
-    'data-state',
-    /^(confirmed|resting)$/,
-  );
-  await expect(track(page)).toHaveAttribute('data-state', 'resting');
-  await expect(next).toBeVisible();
-  await expect(next).toBeFocused();
-  await next.press('Enter');
-  await expect(page.getByRole('grid')).toHaveAttribute(
-    'aria-label',
-    /Puzzle level 2,/,
-    { timeout: roomDuration + 3000 },
-  );
-});
+// The touch fixture installs a simulated frame clock for paired taps. Keep
+// this entire keyboard path on the browser clock, including the winning key.
+nativeTest(
+  'keyboard and assistive users can continue without changing the drag contract',
+  async ({ page }) => {
+    const cells = await start(page, 0, true);
+    await page.locator(`[data-cell-index="${cells.at(-1)!}"]`).press('c');
+    await expect(slider(page)).toHaveAttribute('data-disabled', 'false');
+    const fallback = page.getByRole('button', { name: 'Reveal the room' });
+    await expect(fallback).toHaveCount(1);
+    await fallback.focus();
+    await expect(fallback).toBeFocused();
+    await page.keyboard.press('Enter');
+    const next = page.getByRole('button', { name: 'Next level', exact: true });
+    // The action is mounted only after the last landing. Check the two
+    // animation stages separately from focus transfer, on the real frame clock.
+    await expect(track(page)).toHaveAttribute(
+      'data-state',
+      /^(confirmed|resting)$/,
+    );
+    await expect(track(page)).toHaveAttribute('data-state', 'resting');
+    await expect(next).toBeVisible();
+    await expect(next).toBeFocused();
+    await next.press('Enter');
+    await expect(page.getByRole('grid')).toHaveAttribute(
+      'aria-label',
+      /Puzzle level 2,/,
+      { timeout: roomDuration + 3000 },
+    );
+  },
+);
 
-// Retain the published diagonal transition when the room art cannot decode.
+// Missing or slow artwork must never expose the next puzzle while scrubbing.
 async function withoutRoomArt(page: Page) {
   // Vite also imports the image URL as a JS module. Fail only the image.
   await page.route(/\/living(?:-[^/]+)?\.avif(?:\?.*)?$/, (route) =>
@@ -173,132 +177,118 @@ async function withoutRoomArt(page: Page) {
       : route.continue(),
   );
 }
-test('without room art the slider keeps both boards aligned with an 8% scrub gap and no post-slide redraw', async ({
+async function fieldState(page: Page) {
+  return page
+    .getByRole('grid')
+    .locator('.cell')
+    .evaluateAll((cells) =>
+      cells.map((cell) => {
+        const style = getComputedStyle(cell);
+        const { x, y, width, height } = cell.getBoundingClientRect();
+        return [
+          cell.getAttribute('data-region'),
+          style.backgroundColor,
+          style.backgroundImage,
+          style.backgroundPosition,
+          style.opacity,
+          style.visibility,
+          style.transform,
+          x,
+          y,
+          width,
+          height,
+        ];
+      }),
+    );
+}
+
+test('without room art the solved field stays intact until Next level', async ({
   page,
   isMobile,
 }) => {
   await withoutRoomArt(page);
   await win(page, isMobile, 0, true);
-  const oldLayer = page.locator('.board-transition-old-layer');
-  const newLayer = page.locator('.board-transition-new-layer');
-  const oldCells = oldLayer.locator('.cell');
-  const newCells = newLayer.locator('.cell');
-  await expect(newCells.first()).toHaveCount(1);
-
-  const oldBoard = (await oldLayer.locator('.board-wrap').boundingBox())!;
-  const newBoard = (await newLayer.locator('.board-wrap').boundingBox())!;
-  for (const dimension of ['x', 'y', 'width', 'height'] as const)
-    expect(newBoard[dimension]).toBeCloseTo(oldBoard[dimension], 0);
-
-  const trackBounds = (await track(page).boundingBox())!;
-  const thumbBounds = (await slider(page).boundingBox())!;
-  const startX = thumbBounds.x + thumbBounds.width / 2;
-  const y = thumbBounds.y + thumbBounds.height / 2;
-  const travel = trackBounds.width - thumbBounds.width;
-
-  const moveTo = async (fraction: number) => {
-    await page.mouse.move(startX, y);
-    await page.mouse.down();
-    await page.mouse.move(startX + travel * fraction, y, { steps: 16 });
-  };
-  const reset = async () => {
-    await page.mouse.move(startX, y, { steps: 10 });
-    await page.mouse.up();
-    await expect(slider(page)).toHaveAttribute('data-progress', '0');
-    await page.waitForTimeout(350);
-  };
-  const opacity = async (locator: ReturnType<typeof oldCells.nth>) =>
-    Number(
-      await locator.evaluate((element) => getComputedStyle(element).opacity),
-    );
-
-  await moveTo(0.08);
-  expect(await opacity(newCells.first())).toBeLessThan(0.05);
-  await reset();
-
-  await moveTo(0.2);
-  expect(await opacity(oldCells.first())).toBeLessThan(0.05);
-  expect(await opacity(oldCells.last())).toBeGreaterThan(0.95);
-  expect(await opacity(newCells.first())).toBeGreaterThan(0.05);
-  await reset();
-
-  await moveTo(0.5);
-  const oldOpacity = await oldCells.evaluateAll((cells) =>
-    cells.map((cell) => Number(getComputedStyle(cell).opacity)),
-  );
-  const newOpacity = await newCells.evaluateAll((cells) =>
-    cells.map((cell) => Number(getComputedStyle(cell).opacity)),
-  );
-  const size = Math.sqrt(oldOpacity.length);
-  for (let row = 0; row < size; row++)
-    for (let column = 0; column < size; column++) {
-      const index = row * size + column;
-      expect(oldOpacity[index] > 0.05 && newOpacity[index] > 0.05).toBe(false);
-    }
-  const transitionIndex = async (index: number) =>
-    Number(
-      await oldCells
-        .nth(index)
-        .evaluate((element) =>
-          getComputedStyle(element).getPropertyValue('--transition-cell'),
-        ),
-    );
-  expect(await transitionIndex(0)).toBeLessThan(
-    await transitionIndex(size - 1),
-  );
-  expect(await transitionIndex(0)).toBeLessThan(await transitionIndex(size));
-  expect(await transitionIndex(1)).toBeCloseTo(await transitionIndex(size), 5);
-  expect(await opacity(oldCells.first())).toBeLessThan(
-    await opacity(oldCells.last()),
-  );
-  await reset();
-
-  await moveTo(0.8);
-  expect(await opacity(oldCells.last())).toBeLessThan(0.05);
-  expect(await opacity(newCells.first())).toBeGreaterThan(0.95);
-  expect(await opacity(newCells.last())).toBeLessThan(0.95);
-  await reset();
-
-  await moveTo(1);
-  expect(await opacity(oldCells.last())).toBeLessThan(0.05);
-  expect(await opacity(newCells.last())).toBeGreaterThan(0.95);
-  await reset();
-});
-
-test('without room art releasing below the threshold animates the slider and board back to zero', async ({
-  page,
-  isMobile,
-}) => {
-  await withoutRoomArt(page);
-  await win(page, isMobile, 0, true);
-  const oldCells = page.locator('.board-transition-old-layer .cell');
+  const old = await fieldState(page);
+  const preview = page.locator('.board-transition-new-layer');
+  await expect(preview).toHaveCount(1);
   const bounds = (await track(page).boundingBox())!;
   const thumb = (await slider(page).boundingBox())!;
-  const x = thumb.x + thumb.width / 2,
-    y = thumb.y + thumb.height / 2,
-    travel = bounds.width - thumb.width;
-  await page.mouse.move(x, y);
+  const start = thumb.x + thumb.width / 2;
+  const y = thumb.y + thumb.height / 2;
+  await page.mouse.move(start, y);
   await page.mouse.down();
-  await page.mouse.move(x + travel * 0.6, y, { steps: 12 });
-  const draggedVisible = (
-    await oldCells.evaluateAll((cells) =>
-      cells.map((el) => Number(getComputedStyle(el).opacity)),
-    )
-  ).reduce((sum, opacity) => sum + opacity, 0);
+  for (const fraction of [0.08, 0.2, 0.5, 0.8, 1, 0.45, 0]) {
+    await page.mouse.move(start + (bounds.width - thumb.width) * fraction, y, {
+      steps: 5,
+    });
+    await expect(slider(page)).toHaveAttribute(
+      'data-progress',
+      String(Math.round(fraction * 100)),
+    );
+    expect(await fieldState(page)).toEqual(old);
+    await expect(preview).toBeHidden();
+    await expect(
+      page.getByRole('grid').locator('.live-cat:visible'),
+    ).toHaveCount(5);
+  }
+  await page.mouse.up();
+  await rollYarn(page);
+  await expect(track(page)).toHaveAttribute('data-state', 'resting');
+  expect(await fieldState(page)).toEqual(old);
+  await expect(preview).toBeHidden();
+  await continueFromRoom(page);
+  await expect(page.getByRole('grid')).toHaveAccessibleName(/^Puzzle level 2,/);
+});
+
+test('without room art a short drag rolls back without repainting cells', async ({
+  page,
+  isMobile,
+}) => {
+  await withoutRoomArt(page);
+  await win(page, isMobile, 0, true);
+  const old = await fieldState(page);
+  await rollYarn(page, 0.6, false);
+  expect(await fieldState(page)).toEqual(old);
   await page.mouse.up();
   await expect(track(page)).toHaveAttribute('data-state', 'returning');
   await expect(slider(page)).toHaveAttribute('data-progress', '0');
   await expect(track(page)).toHaveAttribute('data-state', 'idle');
-  const restoredVisible = (
-    await oldCells.evaluateAll((cells) =>
-      cells.map((el) => Number(getComputedStyle(el).opacity)),
-    )
-  ).reduce((sum, opacity) => sum + opacity, 0);
-  expect(restoredVisible).toBeGreaterThan(draggedVisible);
-  await expect(page.getByRole('grid')).toHaveAttribute(
-    'aria-label',
-    /Puzzle level 1,/,
-  );
+  expect(await fieldState(page)).toEqual(old);
+  await expect(page.getByRole('grid')).toHaveAccessibleName(/^Puzzle level 1,/);
+});
+
+test('a late room catches up to the held slider on the original tiles', async ({
+  page,
+  isMobile,
+}) => {
+  let resume!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    resume = resolve;
+  });
+  await page.route(/\/living(?:-[^/]+)?\.avif(?:\?.*)?$/, async (route) => {
+    if (route.request().resourceType() === 'image') await pending;
+    await route.continue();
+  });
+  try {
+    await win(page, isMobile, 0, true);
+    const old = await fieldState(page);
+    const room = page.locator('.room-reveal');
+    await rollYarn(page, 0.43, false);
+    expect(await fieldState(page)).toEqual(old);
+    await expect(page.locator('.board-transition-new-layer')).toBeHidden();
+    resume();
+    await expect(room).toHaveAttribute('data-progress', '43');
+    expect(await fieldState(page)).toEqual(old);
+    await expect(room).toHaveAttribute('data-arrivals', 'waiting');
+    await page.mouse.up();
+    await expect(room).toHaveAttribute('data-progress', '0');
+    expect(await fieldState(page)).toEqual(old);
+    await expect(
+      page.getByRole('grid').locator('.live-cat:visible'),
+    ).toHaveCount(5);
+  } finally {
+    resume();
+  }
 });
 
 test('completed drag holds at the endpoint before the dock morphs back', async ({
@@ -306,6 +296,10 @@ test('completed drag holds at the endpoint before the dock morphs back', async (
   isMobile,
 }) => {
   await win(page, isMobile, 0, true);
+  await expect(page.locator('.room-reveal')).toHaveAttribute(
+    'data-progress',
+    '0',
+  );
   const bounds = (await track(page).boundingBox())!;
   const thumb = (await slider(page).boundingBox())!;
   const x = thumb.x + thumb.width / 2,
@@ -356,13 +350,8 @@ test('completed drag holds at the endpoint before the dock morphs back', async (
       samples.push({
         state: slide.dataset.state ?? null,
         slider: Number(style.getPropertyValue('--slide-progress')),
-        board: Number(
-          board.hasAttribute('data-room-ready')
-            ? Number(board.querySelector('canvas')?.dataset.progress ?? 0) / 100
-            : getComputedStyle(board).getPropertyValue(
-                '--level-transition-progress',
-              ),
-        ),
+        board:
+          Number(board.querySelector('canvas')?.dataset.progress ?? 0) / 100,
         transform: style.transform,
       });
       requestAnimationFrame(sample);

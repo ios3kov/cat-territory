@@ -62,6 +62,17 @@ function read(): { stats: PlayerStats; unlocked: string[] } {
       for (const size of ['5', '6', '7', '8', '9', '10'])
         if (nonnegative(saved.bestBySize?.[size]))
           stats.bestBySize[size] = Math.floor(saved.bestBySize[size]);
+      // Earlier saves kept the larger boards in individual fields. A later
+      // solve may have populated bestBySize with a slower time.
+      for (const size of [8, 9, 10] as const) {
+        const key = `fastest${size}` as const;
+        const legacy = stats[key];
+        const current = stats.bestBySize[size];
+        if (legacy === null && current === undefined) continue;
+        const best = Math.min(legacy ?? Infinity, current ?? Infinity);
+        stats.bestBySize[size] = best;
+        stats[key] = best;
+      }
     }
     const unlocked = Array.isArray(parsed?.unlocked)
       ? parsed.unlocked.filter((id: unknown) =>
@@ -144,15 +155,6 @@ export function getPlayerStats() {
 }
 export function getBestTimeForSize(size: number) {
   return read().stats.bestBySize[String(size)] ?? null;
-}
-export function getTerritoryJournal() {
-  const s = read().stats;
-  return [
-    { id: 'perfect', label: 'Flawless', icon: '✨', value: s.flawless },
-    { id: 'no-hint', label: 'No Hint', icon: '🧠', value: s.noHint },
-    { id: 'moon-run', label: '10×10', icon: '🌙', value: s.tenByTen },
-    { id: 'apex', label: 'Apex', icon: '👑', value: s.apexRuns },
-  ];
 }
 export function getAchievementSnapshot(): Achievement[] {
   const d = read(),

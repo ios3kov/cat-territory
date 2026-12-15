@@ -29,7 +29,7 @@ type Props = {
   celebrateCats?: boolean;
   roomControl?: RefObject<RoomControl | null>;
   skipAssembly?: boolean;
-  transitionRole?: 'old' | 'new';
+  preview?: boolean;
   onToggleCat: (idx: number) => void;
   onKeyboardMark: (idx: number) => void;
   onPointerDown: (
@@ -44,7 +44,6 @@ type Props = {
   onMouseLeave: () => void;
 };
 type CellStyle = CSSProperties & {
-  '--transition-cell'?: number;
   '--hue': string;
   '--fiber': string;
   '--cat-delay'?: string;
@@ -149,7 +148,7 @@ function GameBoardView({
   celebrateCats = false,
   roomControl,
   skipAssembly = false,
-  transitionRole,
+  preview,
   onToggleCat,
   onKeyboardMark,
   onPointerDown,
@@ -310,12 +309,6 @@ function GameBoardView({
                 backgroundColor: regionColors[region],
                 '--hue': regionColors[region],
                 '--fiber': `${(idx * 31) % 100}% ${(idx * 59) % 100}%`,
-                ...(transitionRole
-                  ? {
-                      '--transition-cell':
-                        (rowIndex + colIndex + 1) / (size * 2),
-                    }
-                  : {}),
               };
               if (celebrating)
                 style['--cat-delay'] = `${(catOrder.get(idx) ?? 0) * 34}ms`;
@@ -377,7 +370,6 @@ function GameBoardView({
                 <button
                   className={classes(
                     'cell',
-                    transitionRole && `board-transition-${transitionRole}`,
                     starter && 'starter',
                     mistakeCell === idx && 'mistake-cell',
                     correctCell === idx && 'correct-cell',
@@ -482,9 +474,7 @@ function GameBoardView({
           <div className="field-curl" />
         </div>
       )}
-      {transitionRole === 'new' && (
-        <div className="field-curl" aria-hidden="true" />
-      )}
+      {preview && <div className="field-curl" aria-hidden="true" />}
     </div>
   );
 }

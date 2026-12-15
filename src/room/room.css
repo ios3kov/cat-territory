@@ -5,10 +5,6 @@
 .board-wrap:has(.room-reveal) .cell:focus-visible {
   outline-offset: -4px;
 }
-/* Match a stable flag. Matching data-progress would restyle both grids on every frame. */
-.board-stage[data-room-ready] {
-  --p: 0;
-}
 .room-reveal {
   position: absolute;
   inset: 0;
@@ -22,17 +18,9 @@
   border-radius: var(--inner-radius, 10px);
   opacity: 0;
 }
-.board-stage[data-room-ready]:not([data-room-exit])
-  .board-transition-new-layer {
+.board-stage:not([data-room-exit]) .board-transition-new-layer {
   visibility: hidden;
 }
-.board-stage[data-room-ready]
-  .cell:is(.board-transition-old, .board-transition-new) {
-  will-change: auto;
-  transform: none;
-  opacity: 1;
-}
-
 /* A roll is a moving crop over a stationary field. Equal and opposite
    translations keep the puzzle registered to the wood throughout. */
 .board-stage[data-room-exit] .board-transition-new-layer {
@@ -59,7 +47,6 @@
   .board-stage[data-room-ready]:not([data-room-exit])
     .board-transition-new-layer {
     --roll-state: paused;
-    visibility: visible;
   }
   /* The opening roll moves only the cover. Even the first tap lands on
      the actual cell, including while the browser is preparing its first frame. */
@@ -243,11 +230,18 @@
   }
 }
 
-/* The board stays visible behind the painted turns. Switch the tokens once. */
-.board[data-rolling] :is(.live-cat, .mark-x) {
+/* Only the mark under the moving light folds away. The tile itself,
+   including its wood grain, never changes layer, texture or size. */
+.cell[data-turn='moving'] {
+  overflow: clip;
+}
+.game-card .cell[data-turn='moving'] :is(.live-cat[data-coat], .mark-x) {
+  transform: var(--token-turn);
+}
+.cell[data-turn='floor'] :is(.live-cat, .mark-x) {
   visibility: hidden;
 }
-.board[data-rolling] .live-cat .cat-idle-body {
+.board .cell[data-turn] .live-cat .cat-idle-body {
   animation-play-state: paused;
 }
 

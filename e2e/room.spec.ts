@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { castCats, decorate, puzzleCoats } from '../src/room/accents';
 import { artSize, isTable, planRoom } from '../src/room/plan';
+import { createTurns } from '../src/room/turns';
 import {
   followRoll,
   halfTurn,
@@ -55,6 +56,60 @@ test('the two faces of each tile share an edge on the entire turn', () => {
   );
 });
 
+test('scrubbing keeps the same tiles and only moves marks in the wave', () => {
+  for (const n of [5, 6, 7, 8, 9, 10]) {
+    const cells = Array.from({ length: n * n }, (_, i) => {
+      const style = new Map([
+        ['--hue', 'region' + (i % n)],
+        ['--fiber', i + '%'],
+      ]);
+      return {
+        dataset: {} as Record<string, string>,
+        querySelector: () => i % (n + 1) === 0,
+        style: {
+          setProperty: (k: string, v: string) => style.set(k, v),
+          removeProperty: (k: string) => style.delete(k),
+        },
+        values: style,
+      };
+    });
+    const grid = { dataset: {}, querySelectorAll: () => cells };
+    const turns = createTurns(grid as unknown as HTMLElement, n);
+    const snapshot = () =>
+      cells.map(({ dataset, values }) => [dataset.turn, ...values.entries()]);
+    const original = snapshot();
+    const firstContact = lightAt(0.5 / n, 1 - 0.5 / n) - halfTurn;
+    turns.sync(firstContact * 0.5, false);
+    expect(snapshot()).toEqual(original);
+    turns.sync(0.01, false);
+    expect(
+      cells.filter((cell) => cell.dataset.turn).length,
+    ).toBeLessThanOrEqual(1);
+    turns.sync(0.33, false);
+    const middle = snapshot();
+    const states = new Set(cells.map((c) => c.dataset.turn));
+    expect(states).toEqual(new Set([undefined, 'floor', 'moving']));
+    for (const cell of cells) {
+      expect(cell.values.has('--token-turn')).toBe(
+        cell.dataset.turn === 'moving',
+      );
+    }
+    turns.sync(1, false);
+    expect(cells.every((c) => c.dataset.turn === 'floor')).toBe(true);
+    turns.sync(0.33, false);
+    expect(snapshot()).toEqual(middle);
+    turns.sync(0, false);
+    expect(snapshot()).toEqual(original);
+    turns.sync(0.4, true);
+    expect(snapshot()).toEqual(original);
+    turns.sync(0.7, true);
+    expect(cells.every((c) => c.dataset.turn === 'floor')).toBe(true);
+    turns.clear();
+    expect(snapshot()).toEqual(original);
+    expect(grid.dataset).toEqual({});
+  }
+});
+
 test('a flick preserves intermediate positions and slow dragging is direct', () => {
   let value = 0;
   for (let i = 1; i <= 50; i++) {
@@ -72,6 +127,20 @@ test('a flick preserves intermediate positions and slow dragging is direct', () 
     expect(seen.size).toBe(21);
     expect(progress).toBe(1);
   }
+});
+
+test('confirmed rolls catch up after stalled frames without counting idle time', () => {
+  expect(followRoll(0, 0.9, 8000, 10)).toBe(0.046);
+  expect(followRoll(0.05, 0.9, 720)).toBeCloseTo(0.096);
+  expect(followRoll(0.05, 0.9, 720, 720)).toBe(0.9);
+  expect(followRoll(0.9, 0, 720, 720)).toBe(0);
+  for (const dt of [1000 / 120, 1000 / 60, 1000 / 30]) {
+    expect(followRoll(0, 1, dt, dt)).toBe(followRoll(0, 1, dt));
+  }
+  let progress = 0;
+  for (let t = 125; t <= 750; t += 125)
+    progress = followRoll(progress, 1, 125, t);
+  expect(progress).toBe(1);
 });
 
 test('room geometry respects each solved grid and varies by level', () => {
@@ -353,16 +422,32 @@ test('the slider controls the room, then releasing it starts the cats', async ({
       String(Math.round(100 * f)),
     );
     await checkGeometry();
-    // The next field is prepainted, then held fully above its clipping edge.
+    // The next field stays hidden above the clip until the explicit handoff.
     const layer = page.locator('.board-transition-new-layer');
+    await expect(layer).toBeHidden();
     await expect(layer).toHaveCSS('overflow', 'hidden');
-    const clip = (await layer.boundingBox())!;
-    const sheet = (await layer.locator('.board-wrap').boundingBox())!;
-    expect(sheet.y + sheet.height).toBeLessThanOrEqual(clip.y + 0.5);
+    const overhang = await layer.evaluate(
+      (el) =>
+        el.querySelector('.board-wrap')!.getBoundingClientRect().bottom -
+        el.getBoundingClientRect().top,
+    );
+    expect(overhang).toBeLessThanOrEqual(0.5);
     await expect(layer).toHaveAttribute('aria-hidden', 'true');
   };
   await page.mouse.move(x, y);
   await page.mouse.down();
+  await move(0.02);
+  await expect(grid.locator('[data-turn]')).toHaveCount(0);
+  await expect(grid.locator('.live-cat:visible')).toHaveCount(l.level.size);
+  await move(0.35);
+  const near = grid.locator(
+    '[data-cell-index="' + l.level.size * (l.level.size - 1) + '"]',
+  );
+  const far = grid.locator('[data-cell-index="' + (l.level.size - 1) + '"]');
+  await expect(near).toHaveAttribute('data-turn', 'floor');
+  await expect(far).not.toHaveAttribute('data-turn');
+  await expect(far.locator('.mark-x, .live-cat')).toBeVisible();
+  await expect(grid.locator('.live-cat:visible').first()).toBeVisible();
   await move(0.5);
   await expect(grid).toHaveAttribute('data-rolling', 'true');
   const heads = grid.locator('.live-cat');
@@ -395,6 +480,8 @@ test('the slider controls the room, then releasing it starts the cats', async ({
   await expect(room).toHaveAttribute('data-progress', '0');
   expect((await capture()) === blank).toBe(true);
   await expect(grid).not.toHaveAttribute('data-rolling', 'true');
+  await expect(grid.locator('[data-turn]')).toHaveCount(0);
+  await expect(grid.locator('.live-cat:visible')).toHaveCount(l.level.size);
   expect(await headsOpaque()).toBe(true);
   await expect(room).toHaveAttribute('data-arrivals', 'waiting');
   await rollYarn(page);

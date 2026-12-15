@@ -1,7 +1,7 @@
 import { storageGet, storageSet } from './storage';
 
 const SOUND_KEY = 'cat-territory-sound-enabled-v1';
-const MASTER_VOLUME = 0.18;
+const MASTER_VOLUME = 0.42;
 const CUE_MAX_AGE_MS = 350;
 // The first device activation can take longer than an ordinary interruption.
 const STARTUP_CUE_MAX_AGE_MS = 1500;
@@ -14,7 +14,6 @@ let installed = false;
 let outputReady = false;
 let pendingCue: PendingCue | null = null;
 let resuming: Promise<void> | null = null;
-let resumingFromGesture = false;
 
 export const readSoundEnabled = () => enabled;
 const visible = () => document.visibilityState !== 'hidden';
@@ -26,7 +25,7 @@ function setVolume() {
   master.gain.setTargetAtTime(
     enabled ? MASTER_VOLUME : 0,
     context.currentTime,
-    0.015,
+    enabled ? 0.004 : 0.015,
   );
 }
 function ensureOutput(allowCreation = false) {
@@ -35,7 +34,6 @@ function ensureOutput(allowCreation = false) {
     output = null;
     outputReady = false;
     resuming = null;
-    resumingFromGesture = false;
     pendingCue = null;
   }
   if (!output && allowCreation) {
@@ -47,7 +45,15 @@ function ensureOutput(allowCreation = false) {
       const master = context.createGain();
       master.gain.value = MASTER_VOLUME;
       master.connect(context.destination);
-      output = { context, master };
+      const current = { context, master };
+      output = current;
+      // On iOS an interrupted device can start rendering before an old
+      // resume promise resolves. Deliver the cue as soon as it is running.
+      context.onstatechange = () => {
+        if (current !== output || context.state !== 'running') return;
+        flushCue(current);
+        if (!visible()) suspendOutput(current);
+      };
     } catch {
       output = null;
     }
@@ -77,6 +83,7 @@ function prime(context: AudioContext) {
 }
 function flushCue(current: AudioOutput) {
   if (current !== output || current.context.state !== 'running') return;
+  resuming = null;
   outputReady = true;
   const cue = pendingCue;
   pendingCue = null;
@@ -97,19 +104,18 @@ export async function unlockAudio(fromGesture = false) {
   const current = ensureOutput(fromGesture);
   if (!current) return;
   if (current.context.state === 'running') {
-    if (resuming) return resuming;
-    if (!outputReady) prime(current.context);
+    if (!outputReady && !resuming) prime(current.context);
     flushCue(current);
     return;
   }
-  // A real gesture may replace an older non-gesture resume attempt, but the
-  // pointerdown/pointerup/touchend events from one tap must share one resume.
-  if (resuming && (!fromGesture || resumingFromGesture)) return resuming;
+  // Touch press can leave resume() pending indefinitely. Release may be
+  // the first eligible gesture, so only background calls share an attempt.
+  if (resuming && !fromGesture) return resuming;
   prime(current.context);
   const attempt = current.context
     .resume()
     .then(() => {
-      if (current !== output) return;
+      if (current !== output || resuming !== attempt) return;
       flushCue(current);
       if (!visible()) suspendOutput(current);
     })
@@ -117,11 +123,9 @@ export async function unlockAudio(fromGesture = false) {
       // Autoplay policy or an OS interruption can require another user gesture.
     });
   resuming = attempt;
-  resumingFromGesture = fromGesture;
   await attempt;
   if (resuming === attempt) {
     resuming = null;
-    resumingFromGesture = false;
     // A game event can arrive between the resume callback and this continuation.
     // Flush that cue now rather than waiting for an unrelated later gesture.
     flushCue(current);
@@ -137,7 +141,7 @@ export function setSoundEnabled(value: boolean) {
 export function playAudioCue(play: (output: AudioOutput) => void) {
   if (!enabled || !visible()) return;
   const current = ensureOutput();
-  if (current?.context.state === 'running' && !resuming && outputReady) {
+  if (current?.context.state === 'running' && outputReady) {
     pendingCue = null;
     play(current);
     return;

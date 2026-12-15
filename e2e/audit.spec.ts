@@ -90,18 +90,6 @@ test('malformed timestamps cannot poison a session', async ({ page }) => {
   expect(result).toBeNull();
 });
 
-test('journal labels describe the statistics actually counted', async ({
-  page,
-}) => {
-  await start(page);
-  const labels = await page.evaluate(async () => {
-    const m = await import('/src/achievements.ts');
-    return m.getTerritoryJournal().map((x: any) => x.label);
-  });
-  expect(labels).toContain('Flawless');
-  expect(labels).toContain('10×10');
-});
-
 test('small phone keeps board, title and actions inside the viewport', async ({
   page,
 }) => {

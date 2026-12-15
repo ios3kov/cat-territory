@@ -1233,10 +1233,6 @@ html {
   }
 }
 
-.modal-heading .eyebrow {
-  color: #804b3a;
-}
-
 /* Keep the mobile controls reachable if the phone rotates mid-game. */
 @media (orientation: landscape) and (max-height: 515px) and (min-width: 510px) {
   .app-shell .game-card {

@@ -41,14 +41,23 @@ export function tileTurn(p: number, at: number) {
   };
 }
 
+const maxCatchUpMs = 750;
+
 // Match a steady hand exactly. If a flick crosses the board in a few
 // events, finish the remaining turns before the first kitten can jump.
-export function followRoll(progress: number, target: number, elapsed: number) {
-  if (target <= progress) return target;
-  return Math.min(
-    target,
-    progress + Math.min(0.046, Math.max(0, elapsed) / 400),
-  );
+export function followRoll(
+  progress: number,
+  target: number,
+  elapsed: number,
+  releasedFor = 0,
+) {
+  if (target <= progress || releasedFor >= maxCatchUpMs) return target;
+  const dt = Math.max(0, elapsed);
+  const step = Math.min(0.046, dt / 400);
+  // Below 30 fps, don't replay missed frames after a confirmed release.
+  // Count only time since release, never the idle time before the drag.
+  const catchUp = Math.min(dt, releasedFor) / maxCatchUpMs;
+  return Math.min(target, progress + Math.max(step, catchUp));
 }
 
 type Ctx = CanvasRenderingContext2D;

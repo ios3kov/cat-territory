@@ -1,4 +1,8 @@
-export type RankMeta = { title: string; progress: number };
+export type RankMeta = {
+  title: string;
+  progress: number;
+  next: { title: string; remaining: number } | null;
+};
 type RankDefinition = { minCompleted: number; title: string };
 const RANKS: RankDefinition[] = [
   { minCompleted: 0, title: 'Kitten' },
@@ -14,10 +18,11 @@ export function getRankMeta(completed: number): RankMeta {
   while (index > 0 && safeCompleted < RANKS[index].minCompleted) index -= 1;
   const current = RANKS[index];
   const next = RANKS[index + 1];
-  if (!next) return { title: current.title, progress: 1 };
+  if (!next) return { title: current.title, progress: 1, next: null };
   const span = next.minCompleted - current.minCompleted;
   return {
     title: current.title,
+    next: { title: next.title, remaining: next.minCompleted - safeCompleted },
     progress: Math.max(
       0,
       Math.min(1, (safeCompleted - current.minCompleted) / span),
