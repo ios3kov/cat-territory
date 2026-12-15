@@ -21,7 +21,6 @@ import {
   useMemo,
   useRef,
   useState,
-  type CSSProperties,
 } from 'react';
 import { playSound, readSoundEnabled, setSoundEnabled } from './audio';
 import { readAutoMarksEnabled, writeAutoMarksEnabled } from './autoMarks';
@@ -217,24 +216,11 @@ function App() {
   const transitionPreviewReady = Boolean(transitionPreview);
   useLayoutEffect(() => {
     boardStageRef.current?.removeAttribute('data-room-exit');
-    boardStageRef.current?.style.setProperty(
-      '--level-transition-progress',
-      '0',
-    );
   }, [game.levelIndex]);
-  const setBoardTransitionProgress = useCallback(
-    (progress: number, inFrame: boolean) => {
-      room.current?.seek(progress, inFrame);
-      // The native board-to-board transition is only a fallback. Updating its
-      // inherited property during the reveal restyles two entire puzzles.
-      if (room.current?.ready()) return;
-      boardStageRef.current?.style.setProperty(
-        '--level-transition-progress',
-        transitionPreviewReady ? String(progress) : '0',
-      );
-    },
-    [transitionPreviewReady],
-  );
+  // Only Next level may uncover the next puzzle, even on a cold cache.
+  const seekRoom = useCallback((progress: number, inFrame: boolean) => {
+    room.current?.seek(progress, inFrame);
+  }, []);
   const currentLevelIndex = game.levelIndex;
   const nextLevel = game.nextLevel;
   const advanceLevel = useCallback(async () => {
@@ -369,11 +355,7 @@ function App() {
           </div>
           <MistakeIndicator count={game.mistakes} />
         </div>
-        <div
-          ref={boardStageRef}
-          className="board-stage"
-          style={{ '--level-transition-progress': 0 } as CSSProperties}
-        >
+        <div ref={boardStageRef} className="board-stage">
           <div
             key={game.level.id}
             className="board-transition-layer board-transition-old-layer"
@@ -399,9 +381,6 @@ function App() {
               celebrateCats={game.won}
               roomControl={room}
               skipAssembly={handoffLevelIndex === game.levelIndex}
-              transitionRole={
-                game.won && game.completionReady ? 'old' : undefined
-              }
               onToggleCat={game.gestures.toggleCat}
               onKeyboardMark={game.gestures.keyboardMark}
               onPointerDown={game.gestures.pointerDown}
@@ -422,7 +401,7 @@ function App() {
                 board={transitionPreview.board}
                 level={transitionPreview.level}
                 levelIndex={game.levelIndex + 1}
-                transitionRole="new"
+                preview
                 skipAssembly
                 onToggleCat={noop}
                 onKeyboardMark={noop}
@@ -570,7 +549,7 @@ function App() {
                   prepared={transitionPreviewReady}
                   ready={game.won && game.completionReady}
                   onNext={advanceLevel}
-                  onProgress={setBoardTransitionProgress}
+                  onProgress={seekRoom}
                   onCatchUp={() => room.current?.catchUp()}
                   onConfirmed={() => room.current?.playArrivals()}
                 />

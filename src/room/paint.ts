@@ -14,7 +14,6 @@ function smooth(t: number) {
 }
 import { field, left, top, surface, textureCache } from './stage';
 import { lightAt, roomLight } from './light';
-export { createTurns } from './turns';
 export { duration } from './jumps';
 
 // Keep all layout measurements in design pixels. Only sample coordinates
@@ -309,7 +308,6 @@ export function createPainter(
   board: readonly number[],
   index: number,
   faces: ImageSource,
-  turns?: (g: Ctx, p: number) => void,
 ) {
   const n = Math.sqrt(board.length),
     step = field / n;
@@ -458,7 +456,6 @@ export function createPainter(
     } else {
       const ms = Math.min(1, time / furnishedAt) * span;
       g.setTransform(ratio, 0, 0, ratio, -left * ratio, -top * ratio);
-      turns?.(g, ms / span);
       light(g, ms / span);
       for (const p of pieces) if (p.kind === 'rug') drawPiece(p, ms);
       for (const p of pieces) if (p.kind !== 'rug') drawPiece(p, ms);

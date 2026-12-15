@@ -3,7 +3,8 @@ import type { CellState, Level } from '../game';
 import imageUrl from './living.avif';
 import faceUrl from '../attic/faces.webp';
 import { followRoll } from './light';
-import type { createPainter, createTurns } from './paint';
+import type { createPainter } from './paint';
+import { createTurns } from './turns';
 import { duration, roomTime } from './jumps';
 import { field } from './stage';
 import './room.css';
@@ -80,9 +81,9 @@ export function RoomReveal({ board, level, levelIndex, control }: Props) {
     let finish: (() => void) | undefined;
     let observer: ResizeObserver | undefined;
     let paint: ReturnType<typeof createPainter> | undefined;
-    let resume: (() => void) | undefined;
+    let skipped = false;
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-    let turns: ReturnType<typeof createTurns> | undefined;
+    const turns = createTurns(grid, level.size);
     const render = () => {
       frame = 0;
       if (disposed || !paint) return;
@@ -94,7 +95,7 @@ export function RoomReveal({ board, level, levelIndex, control }: Props) {
       if (finish && lockedAt === null && progress === 1) lockedAt = now;
       const elapsed = lockedAt === null ? null : now - lockedAt;
       const time = roomTime(progress, elapsed, reduced.matches);
-      turns?.sync(progress, reduced.matches);
+      turns.sync(progress, reduced.matches);
       paint(time);
       const opacity = String(reduced.matches ? progress : progress > 0 ? 1 : 0);
       if (canvas.style.opacity !== opacity) canvas.style.opacity = opacity;
@@ -123,17 +124,20 @@ export function RoomReveal({ board, level, levelIndex, control }: Props) {
       seek(value, inFrame) {
         const next = Math.min(1, Math.max(0, value));
         if (next === target) return;
+        const inSync = progress === target;
+        const returning = next < target;
         target = next;
         lockedAt = null;
-        if (!next && resume) {
-          resume();
-          resume = undefined;
-        }
         // The slider already runs on the frame clock during playback.
         // Only pointer events need to be coalesced into the next frame.
         if (inFrame && paint) {
           if (frame) cancelAnimationFrame(frame);
-          progress = target;
+          // Don't jump ahead to an unpainted frame on a quick release.
+          if (returning && next > progress) {
+            frame = 0;
+            return;
+          }
+          if (inSync) progress = target;
           render();
         } else schedule();
       },
@@ -145,9 +149,24 @@ export function RoomReveal({ board, level, levelIndex, control }: Props) {
           schedule();
         });
       },
-      playArrivals() {
-        if (!paint || target !== 1 || lockedAt !== null)
-          return Promise.resolve();
+      async playArrivals() {
+        if (target !== 1 || lockedAt !== null) return;
+        // Allow a cold download to finish on release. If it stalls, keep
+        // the solved grid and let the player continue without a late swap.
+        if (!paint) {
+          let timer = 0;
+          await Promise.race([
+            prepared,
+            new Promise<void>((resolve) => {
+              timer = window.setTimeout(resolve, 2000);
+            }),
+          ]);
+          window.clearTimeout(timer);
+          if (disposed || !paint) {
+            skipped = true;
+            return;
+          }
+        }
         return new Promise<void>((resolve) => {
           finish = resolve;
           schedule();
@@ -155,11 +174,11 @@ export function RoomReveal({ board, level, levelIndex, control }: Props) {
       },
     };
     reduced.addEventListener('change', schedule);
-    void warmRoom().then((images) => {
-      if (disposed || !images) return;
+    const prepared = warmRoom().then((images) => {
+      if (disposed || skipped || !images) return;
       const resize = () => {
         const width = grid.clientWidth;
-        if (!width) return;
+        if (!width || skipped) return;
         const px = Math.min(
           field,
           Math.round(width * Math.min(2, Math.max(devicePixelRatio, 1.5))),
@@ -167,28 +186,22 @@ export function RoomReveal({ board, level, levelIndex, control }: Props) {
         if (paint && canvas.width === px) return;
         cancelAnimationFrame(frame);
         canvas.width = canvas.height = px;
-        turns ??= images.renderer.createTurns(grid, level.size, images.faces);
         paint = images.renderer.createPainter(
           ctx,
           images.furniture,
           winningBoard,
           levelIndex,
           images.faces,
-          turns.paint,
         );
         render();
       };
-      const prepare = () => {
-        resize();
-        observer = new ResizeObserver(resize);
-        observer.observe(grid);
-      };
-      // Finish an in-progress fallback gesture on the same board.
-      if (target) resume = prepare;
-      else prepare();
+      // Start at the real field and catch up to the latest held position.
+      resize();
+      observer = new ResizeObserver(resize);
+      observer.observe(grid);
     });
     return () => {
-      turns?.clear();
+      turns.clear();
       disposed = true;
       caughtUp?.();
       finish?.();
