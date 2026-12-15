@@ -41,7 +41,10 @@ function tone(
   o.frequency.setValueAtTime(f, start);
   if (end) o.frequency.exponentialRampToValueAtTime(end, start + d);
   e.gain.setValueAtTime(0.0001, start);
-  e.gain.exponentialRampToValueAtTime(g, start + Math.min(0.018, d * 0.22));
+  // A short attack and a gentle initial decay keep taps audible on small
+  // speakers. A single exponential fall to near-zero loses most of the note.
+  e.gain.exponentialRampToValueAtTime(g, start + Math.min(0.006, d * 0.1));
+  e.gain.exponentialRampToValueAtTime(g * 0.45, start + d * 0.42);
   e.gain.exponentialRampToValueAtTime(0.0001, start + d);
   o.connect(e);
   e.connect(master);

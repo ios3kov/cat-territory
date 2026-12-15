@@ -317,3 +317,11 @@ A stable clock reader calculates elapsed time at every save. Victory stops the c
 - The completed drag now accepts the dragging phase after capture ends. Verified short, full and above-threshold gestures in the portrait browser, including the transition from 38 to 39.
 - Reuse bounded textures and fur paths. Prime the next board before the jumps. Keep the fallback for missing room art. Direct gallery links skip opening delays.
 - Validated 18 offline entries, 50 release tests, six logic tests, 3,340 layouts, 66 double taps and eight reversible room renders. See docs/room-audit.md for timings and limits.
+
+### Room floor, progress, help and sound · 2026-12-15
+
+- Preserve the board and marks through a reversible drag. The room reveals its furniture over those tiles. Cat artwork and placement changes stay outside this update.
+- Show rank and distance to the next rank, a single attainable goal, records and six medals. Hide unused statistics for a new player. Merge the House Cat milestone with the rank caption. The first 10×10 puzzle is level 34. Use the lower time from old and new record fields.
+- Show four illustrated rules using game artwork. Keep extra rules and keyboard instructions expandable. Retry blocked audio during a gesture and emit only the latest valid sound after interruptions.
+- Reviewed the pending changes at 8658f14 with separate read-only progress and audio reviews. Reproduced the competing 20s and 35s records, then verified 20s survives. Checked the dialog states in local browser fixtures at 320, 390, 430 and 568 CSS pixels. Type check, format check, lint, build, 50 release tests, offline asset boundary and simulated audio recovery passed.
+- Local macOS browser processes could not launch under Playwright. Use the PR workflow for full Chromium, WebKit, offline, audit and performance results. Physical iPhone audio remains unverified. Ship all four changes together after verification.

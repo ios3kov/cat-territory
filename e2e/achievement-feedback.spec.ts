@@ -96,3 +96,87 @@ test('reduced motion keeps the quiet achievement feedback readable', async ({
   );
   await expect(page.locator('.completion-summary')).toBeVisible();
 });
+
+async function openProgress(page: Page, stats: Record<string, unknown>) {
+  await page.addInitScript((stats) => {
+    localStorage.setItem('cat-territory-gesture-coach-v3', 'done');
+    localStorage.setItem(
+      'cat-territory-achievements-v2',
+      JSON.stringify({ stats }),
+    );
+  }, stats);
+  await page.goto('/');
+  await page.getByRole('button', { name: /Progress and achievements/ }).click();
+  const panel = page.getByRole('dialog');
+  await expect(panel).toBeVisible();
+  return panel;
+}
+
+test('a new player sees a first goal without empty records', async ({
+  page,
+}) => {
+  const panel = await openProgress(page, {});
+  await expect(panel.getByText('First Territory')).toBeVisible();
+  await expect(panel.getByText('10 levels to House Cat')).toBeVisible();
+  await expect(panel.getByText('Personal records')).toHaveCount(0);
+  await expect(panel.locator('.stats-grid')).toHaveCount(0);
+  const all = panel.getByRole('button', { name: 'All achievements' });
+  await all.click();
+  await expect(panel.getByText('Secret achievement')).toBeVisible();
+  await expect(panel.getByText('Apex Cat')).toHaveCount(0);
+  const back = panel.getByRole('button', { name: 'Back to progress overview' });
+  await expect(back).toBeFocused();
+  await back.click();
+  await expect(all).toBeFocused();
+});
+
+test('rank and achievement share a single House Cat milestone', async ({
+  page,
+}) => {
+  const panel = await openProgress(page, {
+    completed: 9,
+    flawless: 5,
+    noHint: 7,
+  });
+  await expect(panel.getByText(/House Cat/)).toHaveCount(1);
+  await expect(panel.getByText('1 level to House Cat')).toBeVisible();
+  await expect(panel.locator('.stats-grid > div')).toHaveText([
+    '9Levels won',
+    '5No mistakes',
+    '7No hints',
+  ]);
+});
+
+test('records keep the faster time and the next goal explains when 10×10 starts', async ({
+  page,
+}) => {
+  const panel = await openProgress(page, {
+    completed: 25,
+    flawless: 13,
+    noHint: 9,
+    fastest8: 20,
+    bestBySize: { 8: 35, 9: 56 },
+    fastest9: 70,
+  });
+  await expect(panel.getByText(/level 34/)).toBeVisible();
+  await panel.getByText('Personal records').click();
+  await expect(panel.getByText('0:20')).toBeVisible();
+  await expect(panel.getByText('0:56')).toBeVisible();
+  await expect(panel.getByText('0:35')).toHaveCount(0);
+});
+
+test('a complete collection has no pending goal or rank', async ({ page }) => {
+  const panel = await openProgress(page, {
+    completed: 250,
+    flawless: 40,
+    noHint: 50,
+    tenByTen: 20,
+    apexRuns: 1,
+  });
+  await expect(panel.getByText('Highest rank reached')).toBeVisible();
+  await expect(panel.getByText('All achievements earned')).toBeVisible();
+  await expect(panel.getByText('6 of 6')).toBeVisible();
+  await panel.getByRole('button', { name: 'All achievements' }).click();
+  await expect(panel.getByText('Apex Cat')).toBeVisible();
+  await expect(panel.getByText('Secret achievement')).toHaveCount(0);
+});

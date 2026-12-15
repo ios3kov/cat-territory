@@ -7,7 +7,8 @@ type RecoveryContext = {
   allowResume: boolean;
   deferSuspend: boolean;
   deferResume: boolean;
-  master: { target: number; cancellations: number };
+  master: { value: number; target: number; cancellations: number };
+  onstatechange?: () => void;
   finishSuspend: () => void;
   finishResume: () => void;
 };
@@ -123,11 +124,13 @@ test('quick mute toggle cancels the fade and interruptions recover on later gest
     audio.setSoundEnabled(true);
     const context = window.audioRecovery.contexts[0];
     return {
+      initial: context.master.value,
       target: context.master.target,
       cancellations: context.master.cancellations,
     };
   });
-  expect(toggled.target).toBe(0.18);
+  expect(toggled.initial).toBeGreaterThan(0);
+  expect(toggled.target).toBe(toggled.initial);
   expect(toggled.cancellations).toBeGreaterThanOrEqual(2);
   for (let i = 0; i < 3; i++) {
     await page.evaluate(async () => {
@@ -250,6 +253,55 @@ test('first touch release retries audio blocked at touch start without waiting f
   expect(
     await page.evaluate(() => window.audioRecovery.contexts[0].starts),
   ).toBeGreaterThan(before);
+});
+
+test('a pending touch press cannot block activation on release or replay its cue', async ({
+  page,
+}) => {
+  const counts = await page.evaluate(async () => {
+    const audio = await import('/src/audio.ts');
+    window.audioRecovery.coldDeferred = true;
+    document.dispatchEvent(
+      new PointerEvent('pointerdown', { pointerType: 'touch' }),
+    );
+    const c = window.audioRecovery.contexts[0];
+    audio.playSound('mark');
+    const finishPress = c.finishResume;
+    c.deferResume = false;
+    document.dispatchEvent(
+      new PointerEvent('pointerup', { pointerType: 'touch' }),
+    );
+    document.dispatchEvent(new Event('touchend'));
+    await Promise.resolve();
+    const afterRelease = c.starts;
+    finishPress();
+    await Promise.resolve();
+    audio.playSound('correct');
+    return [afterRelease, c.starts];
+  });
+  expect(counts).toEqual([1, 3]);
+});
+
+test('a running device delivers its cue before an interrupted resume settles', async ({
+  page,
+}) => {
+  await page.keyboard.press('Shift');
+  const counts = await page.evaluate(async () => {
+    const audio = await import('/src/audio.ts');
+    const c = window.audioRecovery.contexts[0];
+    c.state = 'interrupted';
+    c.deferResume = true;
+    audio.playSound('hint');
+    c.state = 'running';
+    c.onstatechange?.();
+    const afterRecovery = c.starts;
+    audio.playSound('correct');
+    const whilePending = c.starts;
+    c.finishResume();
+    await Promise.resolve();
+    return [afterRecovery, whilePending, c.starts];
+  });
+  expect(counts).toEqual([1, 3, 3]);
 });
 
 test('cold touch starts audio on press and preserves the first cue during slow startup', async ({

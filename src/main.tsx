@@ -12,6 +12,7 @@ import './autoX.css';
 import './nextLevelSlide.css';
 import './achievementFeedback.css';
 import './attic/attic.css';
+import './attic/dialogs.css';
 removeRetiredModeSaves();
 installAudioUnlock();
 const syncPageVisibility = () =>
