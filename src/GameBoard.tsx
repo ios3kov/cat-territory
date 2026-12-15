@@ -14,6 +14,7 @@ import { puzzleCoats } from './room/accents';
 import { RoomReveal, queueRoom, type RoomControl } from './room/RoomReveal';
 import { getRegionColorMap, indexOf, type CellState, type Level } from './game';
 import type { CellFeedbackMap } from './useCellFeedback';
+import './attic/cat-idle.css';
 type Props = {
   board: CellState[];
   level: Level;
@@ -49,8 +50,79 @@ type CellStyle = CSSProperties & {
   '--cat-delay'?: string;
   '--cat-idle-delay'?: string;
   '--cat-blink-delay'?: string;
+  '--cat-tempo'?: string;
   '--feedback-delay'?: string;
 };
+
+// Coordinates in each 270 × 250 portrait. Use the fur colours either side
+// of the eye. A smiling eye briefly opens, a round one briefly closes.
+type Eye = [x: number, y: number, brow: string, cheek: string, smiling?: true];
+const eyes: [Eye, Eye][] = [
+  [
+    [97, 150, '#f5a045', '#f9be83', true],
+    [207, 141, '#ffba69', '#ffd1a0', true],
+  ],
+  [
+    [94, 142, '#392723', '#f3c7ab'],
+    [206, 135, '#46322d', '#f8d5bd'],
+  ],
+  [
+    [86, 143, '#f7d4ae', '#ffc7a3', true],
+    [200, 137, '#fad7b5', '#ffd5af', true],
+  ],
+  [
+    [84, 138, '#a78e85', '#edd0bd'],
+    [192, 138, '#ad938d', '#f5d4c3'],
+  ],
+  [
+    [83, 142, '#f2cba7', '#fbd9bc'],
+    [194, 139, '#f6cdad', '#ffd6b4', true],
+  ],
+  [
+    [91, 142, '#694334', '#774532'],
+    [203, 137, '#734631', '#86523a'],
+  ],
+  [
+    [91, 142, '#e2883a', '#ffd1a4'],
+    [204, 136, '#f4a357', '#ffdfbd'],
+  ],
+  [
+    [83, 144, '#302425', '#392928', true],
+    [202, 135, '#322324', '#372625', true],
+  ],
+  [
+    [80, 141, '#867572', '#e6c8bd'],
+    [191, 140, '#f3d6bc', '#fbd9bd'],
+  ],
+  [
+    [79, 141, '#cd8c5f', '#ffcca1', true],
+    [194, 139, '#cd9069', '#fed3b1', true],
+  ],
+];
+
+const CatExpression = memo(function CatExpression({ coat }: { coat: number }) {
+  const pair = eyes[coat];
+  return (
+    <span
+      className="cat-muzzle"
+      style={
+        { '--center': `${(pair[0][0] + pair[1][0]) / 5.4}%` } as CSSProperties
+      }
+    >
+      {pair.map(([x, y, brow, cheek, smiling], i) => (
+        <span
+          key={i}
+          className={smiling ? 'cat-lid cat-peek' : 'cat-lid'}
+          style={{
+            left: `${(x - 35) / 2.7}%`,
+            top: `${(y - 35) / 2.5}%`,
+            backgroundImage: `linear-gradient(${brow} 26%, ${cheek} 91%)`,
+          }}
+        />
+      ))}
+    </span>
+  );
+});
 
 const classes = (...values: Array<string | false | null | undefined>) =>
   values.filter(Boolean).join(' ');
@@ -302,6 +374,7 @@ function GameBoardView({
             {row.map((region, colIndex) => {
               const idx = indexOf(rowIndex, colIndex, size),
                 value = mistakeCell === idx ? 2 : board[idx],
+                coat = coats[rowIndex] ?? 0,
                 starter = starterCats.has(idx),
                 feedback = cellFeedback[idx],
                 celebrating = celebrateCats && value === 2;
@@ -317,6 +390,7 @@ function GameBoardView({
               if (value === 2) {
                 style['--cat-idle-delay'] = `${-((idx * 0.71) % 8)}s`;
                 style['--cat-blink-delay'] = `${-((idx * 0.43) % 6)}s`;
+                style['--cat-tempo'] = `${coat * 137}ms`;
               }
               const contents = (
                 <>
@@ -352,11 +426,17 @@ function GameBoardView({
                     )}{' '}
                   {value === 2 && (
                     <span
-                      data-coat={coats[rowIndex]}
+                      data-coat={coat}
                       aria-hidden="true"
                       className={`cat-face live-cat cat-personality-${catPersonalities.get(idx) ?? idx % 4} ${celebrateCats ? 'celebrating-cat' : ''}`}
                     >
-                      <span className="cat-idle-body" />
+                      <span className="cat-head-turn">
+                        <span className="cat-idle-body">
+                          {!celebrating && !preview && mistakeCell !== idx && (
+                            <CatExpression coat={coat} />
+                          )}
+                        </span>
+                      </span>
                     </span>
                   )}{' '}
                   {coachCell === idx && value !== 2 && coachLabel && (

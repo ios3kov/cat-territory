@@ -230,13 +230,65 @@
   }
 }
 
-/* Only the mark under the moving light folds away. The tile itself,
-   including its wood grain, never changes layer, texture or size. */
-.cell[data-turn='moving'] {
-  overflow: clip;
+/* The actual cell and its hit area stay in the original grid. Project just
+   the moving faces. Their perspective distance is 1 / 0.3 cell widths. */
+.game-card .cell[data-turn='moving'] {
+  container-type: inline-size;
+  isolation: isolate;
+  z-index: 2;
+  overflow: visible;
+}
+.game-card .cell[data-turn='moving']::before,
+.game-card .cell[data-turn='moving']::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+  border-radius: inherit;
+  background-color: var(--paint);
+  background-position:
+    0 0,
+    0 0,
+    0 0,
+    var(--fiber);
+  background-size:
+    100% 100%,
+    100% 100%,
+    100% 100%,
+    120px 107px;
+  opacity: min(1, calc(6 * var(--lift)));
+  box-shadow:
+    inset 0 0 0 0.7px #75370d61,
+    inset 0 2.2px 3px #4522094a,
+    inset 1.5px 0 2px #64321233,
+    inset 0 -1.4px 1px #fffeb990,
+    -1px 2px 3px rgb(55 22 2 / calc(0.54 * var(--lift)));
+}
+.game-card .cell[data-turn='moving']::before {
+  transform-origin: right center;
+  transform: translateX(calc(var(--seam) - 100%)) perspective(333.333cqw)
+    rotateY(calc(var(--angle) - 90deg)) scale(var(--back-scale), var(--rise));
+  background-image:
+    linear-gradient(90deg, #2e110014, transparent 60%, #270f0030),
+    linear-gradient(rgb(48 18 6 / var(--shade)) 0 100%), var(--tile-grain);
+}
+.game-card .cell[data-turn='moving']::after {
+  transform-origin: left center;
+  transform: translateX(var(--seam)) perspective(333.333cqw)
+    rotateY(var(--angle)) scale(var(--front-scale), var(--rise));
+  background-image:
+    linear-gradient(90deg, #fffcded9, #fff8b72e 6%, transparent 30%, #65301417),
+    linear-gradient(155deg, rgb(255 247 195 / var(--glint)), transparent 98%),
+    var(--tile-grain);
+}
+.game-card .cell[data-turn='moving'] .live-cat {
+  transform-origin: center;
 }
 .game-card .cell[data-turn='moving'] :is(.live-cat[data-coat], .mark-x) {
-  transform: var(--token-turn);
+  /* Override the win keyframe without cancelling it. Re-enabling the
+     animation when scrubbing backwards would replay the victory hop. */
+  transform: var(--token-turn) !important;
 }
 .cell[data-turn='floor'] :is(.live-cat, .mark-x) {
   visibility: hidden;

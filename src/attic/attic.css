@@ -493,7 +493,7 @@ body:after {
 .game-card .cell {
   --paint: color-mix(in srgb, var(--hue), #ffa456 11%);
   border-radius: 1.4cqw;
-  background-image:
+  --tile-grain:
     linear-gradient(
       151deg,
       #80421718 4%,
@@ -509,6 +509,7 @@ body:after {
       #fff5d617 11px,
       transparent 12px 16px
     );
+  background-image: var(--tile-grain);
   background-position:
     0 0,
     var(--fiber);
@@ -532,7 +533,7 @@ body:after {
   background-image: url('./grain.png');
   background-position: var(--fiber);
   background-size: 125px;
-  opacity: 0.067;
+  opacity: 0.042;
 }
 .game-card .board-transition-old-layer .board:after,
 .game-card
@@ -1206,7 +1207,7 @@ html {
   --tally: #fff8e8;
   --pad: 9px;
   --gap: 2px;
-  --grain-alpha: 0.14;
+  --grain-alpha: 0.08;
   --icon: #fff1d1;
   --symbol: #543621;
   --key: #fff0cb;

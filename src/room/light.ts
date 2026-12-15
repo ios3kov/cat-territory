@@ -18,26 +18,38 @@ export function lightAt(x: number, y: number) {
 
 // Two solid adjacent faces rotate around their shared edge. The projection
 // keeps the far edges on the cell boundaries, even at 45 degrees.
-export function tileTurn(p: number, at: number) {
-  const t = (p - at + halfTurn) / (2 * halfTurn);
-  if (t <= 0) return 'puzzle';
-  if (t >= 1) return 'floor';
+export function tileTurn(p: number, at: number, cat = false) {
+  const edge = at - halfTurn;
+  if (p >= at + halfTurn) return 'floor';
+  // A whole face tucks away while its tile is flat. At the near corner
+  // reserve some travel for this even when the wave starts immediately.
+  const pivot = cat ? Math.max(edge, 0.078) : edge;
+  const startAt = cat ? Math.max(0.022, pivot - 0.068) : edge;
+  if (p <= startAt) return 'puzzle';
+  const t = (p - pivot) / (at + halfTurn - pivot);
   const turn = ease(t);
   const rad = (turn * Math.PI) / 2;
   const s = Math.sin(rad),
     c = Math.cos(rad);
   const lift = 2 * s * c;
   const seam = s / (s + c);
-  const peek = Math.sin(Math.PI * ease(t / 0.38));
-  const duck = ease((t - 0.21) / 0.46);
+  const tuck = cat ? (p - startAt) / (pivot - startAt) : 1;
+  const peek = Math.sin(Math.PI * ease(tuck / 0.4));
+  const duck = ease((tuck - 0.16) / 0.82);
   return {
     turn,
     seam,
     lift,
+    // The window is above and to the right. As the old face turns away
+    // a narrow reflection crosses it. The incoming face starts in shade.
+    shade: 0.58 * (1 - s) + 0.14 * lift,
+    glint: 0.36 * Math.pow(Math.max(0, Math.cos(2 * (rad - 0.51))), 8),
+    height: 1 + 0.17 * lift,
     frontScale: 1 / (c + 0.7 * s),
     backScale: 1 / (s + 0.7 * c),
-    headY: 126 * duck - 7 * peek,
-    headTilt: 5 * peek - 13 * duck,
+    headY: 28 * duck - 3 * peek,
+    headScale: (1 - duck) * (1 + 0.038 * peek),
+    headTilt: 2.5 * peek - 5 * duck,
   };
 }
 
@@ -85,37 +97,16 @@ export function roomLight(n: number) {
   return (g: Ctx, p: number) => {
     g.save();
     g.translate(left, top);
-    if (p >= start + reach * 1.32) {
-      g.fillStyle = 'rgba(0,0,0,.1)';
-      g.fillRect(0, 0, field, field);
+    // The tiles themselves carry the travelling highlights. Settle the
+    // floor into the same ambient shade as the finished room.
+    g.fillStyle = 'rgba(0,0,0,.1)';
+    g.globalAlpha = ease((p - 0.44) / 0.38);
+    g.fillRect(0, 0, field, field);
+    if (p >= start + reach + 0.1) {
       g.restore();
       return;
     }
-    // One feathered diagonal shaft, like the window light on the tray.
-    // The transparent leading side leaves the real puzzle untouched.
-    const unit = field / (east * east + north * north);
-    const front = (p - start) / reach;
-    const x = unit * east,
-      y = -unit * north;
-    const sun = g.createLinearGradient(
-      (front - 0.32) * x,
-      field + (front - 0.32) * y,
-      (front + 0.21) * x,
-      field + (front + 0.21) * y,
-    );
-    sun.addColorStop(0, 'rgba(0,0,0,.1)');
-    sun.addColorStop(0.18, 'rgba(85,43,6,.075)');
-    sun.addColorStop(0.32, 'rgba(255,168,54,.13)');
-    sun.addColorStop(0.43, 'rgba(255,193,71,.18)');
-    sun.addColorStop(0.51, 'rgba(255,205,99,.22)');
-    sun.addColorStop(0.599, 'rgba(255,236,164,.21)');
-    sun.addColorStop(0.645, 'rgba(255,218,108,.14)');
-    sun.addColorStop(0.75, 'rgba(255,208,89,.05)');
-    sun.addColorStop(1, 'rgba(255,183,73,0)');
     const intensity = ease(p / 0.079);
-    g.globalAlpha = intensity;
-    g.fillStyle = sun;
-    g.fillRect(0, 0, field, field);
     for (const dust of motes) {
       const age = (p - dust.t + 0.028) / 0.128;
       if (age <= 0 || age >= 1) continue;

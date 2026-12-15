@@ -4,6 +4,14 @@ export const size = 1254,
   left = 84,
   top = 87;
 export type Source = HTMLCanvasElement | HTMLImageElement;
+// A 3× phone should sample the whole room at its native display density.
+// Keep larger displays bounded, including the cached furnished frame.
+export function roomPixels(width: number, density: number) {
+  return Math.min(
+    1280,
+    Math.round(width * Math.min(3, Math.max(1.5, density))),
+  );
+}
 type Ctx = CanvasRenderingContext2D;
 export function surface(w: number, h: number, draw: (g: Ctx) => void) {
   const c = document.createElement('canvas');

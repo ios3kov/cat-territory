@@ -1,0 +1,146 @@
+.cat-head-turn {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform-origin: 50% 74%;
+}
+.cat-muzzle {
+  display: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Keep the ears on the skull. Nose, eyes and cheeks travel a little
+     farther than the silhouette, like the nearer surface of a round head. */
+  .cat-head-turn:has(.cat-muzzle) {
+    animation: kitten-turn calc(9400ms + var(--cat-tempo)) ease-in-out
+      var(--cat-idle-delay) infinite;
+  }
+  .board .cat-head-turn .cat-idle-body {
+    position: relative;
+  }
+  .cat-muzzle {
+    display: block;
+    position: absolute;
+    inset: 0;
+    background: inherit;
+    mask-image: radial-gradient(
+      ellipse 44% 38% at var(--center) 57%,
+      black 80%,
+      transparent
+    );
+    animation: kitten-look calc(9400ms + var(--cat-tempo)) ease-in-out
+      var(--cat-idle-delay) infinite;
+  }
+  .cat-lid {
+    position: absolute;
+    width: 25.926%;
+    height: 28%;
+    mask-image: radial-gradient(closest-side, black 81%, transparent);
+    animation: kitten-blink calc(3850ms + var(--cat-tempo)) ease-in-out
+      var(--cat-blink-delay) infinite;
+  }
+  .cat-lid::after {
+    content: '';
+    position: absolute;
+    inset: 32% 13% 26%;
+    background: radial-gradient(
+      ellipse 69% 95% at 50% 100%,
+      transparent 53%,
+      #321914 57% 78%,
+      transparent 83%
+    );
+  }
+  .cat-peek {
+    animation: kitten-peek calc(9400ms + var(--cat-tempo)) ease-in-out
+      var(--cat-idle-delay) infinite;
+  }
+  .cat-peek::after {
+    inset: 16%;
+    border-radius: 50%;
+    background:
+      radial-gradient(circle at 66% 25%, #fff6e9 9%, transparent 13%),
+      radial-gradient(circle at 32% 69%, #fece8b88 3%, transparent 7%),
+      radial-gradient(
+        circle at 50% 42%,
+        #281b1b 34%,
+        #452318 43%,
+        #8e5024 54%,
+        #492010 58%,
+        #20100c 63%,
+        #f5d8b7 66%
+      );
+  }
+  .board-attention .live-cat :is(.cat-head-turn, .cat-muzzle, .cat-lid),
+  .board .cell[data-turn] .live-cat :is(.cat-head-turn, .cat-muzzle, .cat-lid) {
+    animation-play-state: paused;
+  }
+}
+
+@keyframes kitten-turn {
+  0%,
+  12%,
+  27%,
+  56%,
+  73%,
+  100% {
+    transform: none;
+  }
+  16%,
+  22% {
+    transform: perspective(240px) rotateY(-15deg) rotate(-2.5deg);
+  }
+  60%,
+  68% {
+    transform: perspective(240px) rotateY(15deg) rotate(2.5deg);
+  }
+}
+@keyframes kitten-look {
+  0%,
+  12%,
+  27%,
+  56%,
+  73%,
+  100% {
+    transform: none;
+  }
+  15.5%,
+  22% {
+    transform: translate(-5%, -1%);
+  }
+  59.5%,
+  68% {
+    transform: translate(5%, -1%);
+  }
+}
+@keyframes kitten-blink {
+  0%,
+  58%,
+  62.5%,
+  100% {
+    clip-path: inset(0 0 100%);
+  }
+  59.6%,
+  60.3% {
+    clip-path: inset(0);
+  }
+}
+@keyframes kitten-peek {
+  0%,
+  12%,
+  24%,
+  56%,
+  63%,
+  64.5%,
+  70%,
+  100% {
+    transform: scaleY(0);
+  }
+  13.3%,
+  23%,
+  57.3%,
+  62.2%,
+  65.6%,
+  69% {
+    transform: scaleY(1);
+  }
+}

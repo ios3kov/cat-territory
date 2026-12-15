@@ -1,4 +1,4 @@
-import { atlas, type Item } from './atlas';
+import { artWidth, atlas, sofaBands, type Item } from './atlas';
 import { planRoom, isTable, artSize } from './plan';
 import { activity, afternoon } from './details';
 import { kitten } from './kitten';
@@ -35,6 +35,43 @@ function sprite(
   g.drawImage(img, sx * u, sy * v, sw * u, sh * v, x, y, w, h);
 }
 
+// Bake integer-aligned strips once. Drawing each strip directly into the
+// animated, scaled scene would expose hairline seams at fractional scales.
+const seating = textureCache(2);
+function sofa(image: ImageSource, item: Item) {
+  const bands = sofaBands[item];
+  if (!bands) return null;
+  const [x, y, width, height] = atlas[item];
+  return seating(image, item, () =>
+    surface(artWidth(item), height, (ctx) => {
+      let source = 0,
+        dest = 0;
+      const strip = (end: number, extra = 0) => {
+        const length = end - source;
+        sprite(
+          ctx,
+          image,
+          x + source,
+          y,
+          length,
+          height,
+          dest,
+          0,
+          length + extra,
+          height,
+        );
+        dest += length + extra;
+        source = end;
+      };
+      for (const [from, to, extra] of bands) {
+        strip(from);
+        strip(to, extra);
+      }
+      strip(width);
+    }),
+  );
+}
+
 function round(g: Ctx, x: number, y: number, w: number, h: number, r: number) {
   g.beginPath();
   g.roundRect(x, y, w, h, r);
@@ -59,12 +96,15 @@ function shadow(image: ImageSource, item: Item, blur: number) {
 }
 function bakeShadow(image: ImageSource, item: Item, blur: number) {
   const rect = crop(item);
-  const [, , w, h] = rect;
+  const seat = sofa(image, item);
+  const w = artWidth(item),
+    h = rect[3];
   const pad = 12;
   return surface(w / 4 + pad * 2, h / 4 + pad * 2, (g) => {
     g.shadowColor = '#3e1201';
     g.shadowBlur = blur;
-    sprite(g, image, ...rect, pad, pad, w / 4, h / 4);
+    if (seat) g.drawImage(seat, pad, pad, w / 4, h / 4);
+    else sprite(g, image, ...rect, pad, pad, w / 4, h / 4);
     g.globalCompositeOperation = 'source-in';
     g.fillStyle = '#351203';
     g.fillRect(0, 0, g.canvas.width, g.canvas.height);
@@ -209,7 +249,17 @@ function drawAccent(
   const width = d.width * w,
     height = (width * sh) / sw;
   const dz =
-    width * (slide ? 0.084 : wool ? 0.84 : pillow ? 0.66 : 0.39) * lift;
+    width *
+    (item === 'candle'
+      ? 0.1
+      : slide
+        ? 0.084
+        : wool
+          ? 0.84
+          : pillow
+            ? 0.66
+            : 0.39) *
+    lift;
   const zoom = (0.48 + 0.52 * smooth(t / 0.48)) * (1 + lift * 0.12);
   const turn =
     side *
@@ -231,6 +281,7 @@ function drawAccent(
         Math.exp(-Math.abs(t - 0.5) * 9) *
         (1 - smooth((t - 0.7) / 0.3))
       : 0;
+  const rotation = item === 'candle' ? 0 : d.angle + turn;
   const pad = (48 * width) / sw;
   g.save();
   g.translate((d.x - 0.5) * w + shift, (d.y - 0.5) * h);
@@ -238,7 +289,7 @@ function drawAccent(
   g.save();
   g.globalAlpha = alpha * (0.48 - 0.3 * lift);
   g.translate(-width * 0.022 - dz * 0.17, height * 0.045 + dz * 0.24);
-  g.rotate(d.angle + turn);
+  g.rotate(rotation);
   g.scale(zoom, zoom);
   g.drawImage(
     d.shade,
@@ -250,7 +301,7 @@ function drawAccent(
   g.restore();
   g.globalAlpha = alpha;
   g.translate(0, -dz);
-  g.rotate(d.angle + turn);
+  g.rotate(rotation);
   g.scale(zoom * (1 + squash), zoom * (1 - squash));
   if (pages && t < 0.92) {
     const [sx, sy] = atlas[item];
@@ -278,8 +329,8 @@ function drawAccent(
       g,
       0,
       0,
-      width * 0.94,
-      smooth((t - 0.39) / 0.47) * (0.3 + 0.35 * (1 - t)),
+      width * 0.66,
+      smooth((t - 0.39) / 0.47) * (0.13 + 0.15 * (1 - t)),
     );
   if (item === 'coffee' && t > 0.44 && t < 1) {
     const v = (t - 0.44) / 0.56;
@@ -326,12 +377,15 @@ export function createPainter(
       ),
     );
   const rug = parts.find((p) => p.kind === 'rug');
+  const shelf = parts.find((p) => p.item === 'shelf');
   const carpetAt = rug ? contact(rug) + 0.034 : 0;
   const pieces = parts.map((p) => {
     const { item, kind } = p;
     const { width, height } = artSize(p);
-    const x = left + p.x * step,
-      y = top + p.y * step;
+    const onShelf = kind === 'lamp' && !!shelf;
+    const fit = onShelf ? 0.82 : 1;
+    const x = left + (p.x - (onShelf ? 0.17 : 0)) * step,
+      y = top + (p.y + (onShelf ? 0.025 : 0)) * step;
     const depth = kind === 'seat' ? 55 : kind === 'wood' ? 42 : 20;
     const arrived = contact(p);
     const cue =
@@ -342,7 +396,9 @@ export function createPainter(
           : isTable(item)
             ? Math.max(arrived + 0.072, carpetAt + 0.163)
             : kind === 'lamp'
-              ? arrived + 0.106
+              ? onShelf
+                ? Math.max(arrived, contact(shelf)) + 0.25
+                : arrived + 0.106
               : kind === 'plant'
                 ? arrived + 0.083
                 : item === 'basket' || item === 'wicker'
@@ -354,9 +410,11 @@ export function createPainter(
       ...p,
       x,
       y,
-      w: width * step,
-      h: height * step,
+      w: width * step * fit,
+      h: height * step * fit,
+      onShelf,
       depth,
+      seat: sofa(img, item),
       pile: item === 'novel' ? bookPile(img) : null,
       delay,
       rate: Math.max(1, length / (span - delay)),
@@ -378,8 +436,8 @@ export function createPainter(
   });
   const cats = planJumps(index, board, parts).map((c) => ({
     ...c,
-    cx: left + (c.col + 0.5) * step,
-    cy: top + (c.row + 0.5) * step,
+    cx: left + (c.col + 0.5 + c.offset.x) * step,
+    cy: top + (c.row + 0.5 + c.offset.y) * step,
     draw: kitten(c, faces, footprint),
   }));
   function drawPiece(p: (typeof pieces)[number], ms: number) {
@@ -401,7 +459,7 @@ export function createPainter(
       hop =
         (u < 1 ? smooth(u / 0.41) : 2) *
         z *
-        (small ? step * 0.18 : 98 + depth * 0.55);
+        (p.onShelf ? step * 0.14 : small ? step * 0.18 : 98 + depth * 0.55);
     const impact = Math.max(0, u - 1);
     const sway =
       impact < 1
@@ -411,9 +469,20 @@ export function createPainter(
         : 0;
     // Lift the painted furniture vertically. Keep its front edge horizontal
     // throughout the bounce, with the shadow moving on the floor beneath.
-    const zoom = smooth(u / 0.65) * (1 + hop * 0.00062 - 0.048 * sway);
+    let zoom = smooth(u / 0.65) * (1 + hop * 0.00062 - 0.048 * sway);
+    let lift = hop * 0.32;
+    // A seat in the first row has little room above its backrest. Keep
+    // both arms and its entire back on the board during the landing.
+    if (kind === 'seat') {
+      zoom = Math.min(
+        zoom,
+        (2 * Math.min(x - left, left + field - x)) / w,
+        (2 * Math.min(y - top, top + field - y)) / h,
+      );
+      lift = Math.min(lift, Math.max(0, y - top - (h * zoom) / 2));
+    }
     const alpha = smooth(u / 0.32);
-    const pad = (48 * w) / atlas[item][2],
+    const pad = (48 * w) / artWidth(item),
       close = clamp(1 - hop / 96);
     const cast = kind === 'lamp' || small ? 0.4 : 1;
     g.save();
@@ -426,9 +495,10 @@ export function createPainter(
       g.drawImage(p.near, -w / 2 - pad, -h / 2 - pad, w + 2 * pad, h + 2 * pad);
     g.restore();
     g.save();
-    g.translate(x, y - hop * 0.32);
+    g.translate(x, y - lift);
     g.scale(zoom, zoom);
-    if (p.pile) g.drawImage(p.pile, -w * 0.55, -h / 2, w * 1.1, h);
+    if (p.seat) g.drawImage(p.seat, -w / 2, -h / 2, w, h);
+    else if (p.pile) g.drawImage(p.pile, -w * 0.55, -h / 2, w * 1.1, h);
     else sprite(g, img, ...crop(item), -w / 2, -h / 2, w, h);
     activity(g, item, w, h, age);
     for (const d of p.accents) drawAccent(g, img, d, w, h, age);
@@ -437,10 +507,10 @@ export function createPainter(
       shine(
         g,
         x,
-        y,
-        step * 1.39,
+        y - h * 0.16,
+        w * 1.38,
         smooth((u - 0.84) / 0.35) *
-          (0.16 + 0.39 * Math.exp(-(((u - 1.3) / 0.49) ** 2))),
+          (0.08 + 0.19 * Math.exp(-(((u - 1.3) / 0.49) ** 2))),
       );
   }
   // Cache only the fully settled room. Seeking backwards always uses the
