@@ -129,6 +129,20 @@ test('a flick preserves intermediate positions and slow dragging is direct', () 
   }
 });
 
+test('confirmed rolls catch up after stalled frames without counting idle time', () => {
+  expect(followRoll(0, 0.9, 8000, 10)).toBe(0.046);
+  expect(followRoll(0.05, 0.9, 720)).toBeCloseTo(0.096);
+  expect(followRoll(0.05, 0.9, 720, 720)).toBe(0.9);
+  expect(followRoll(0.9, 0, 720, 720)).toBe(0);
+  for (const dt of [1000 / 120, 1000 / 60, 1000 / 30]) {
+    expect(followRoll(0, 1, dt, dt)).toBe(followRoll(0, 1, dt));
+  }
+  let progress = 0;
+  for (let t = 125; t <= 750; t += 125)
+    progress = followRoll(progress, 1, 125, t);
+  expect(progress).toBe(1);
+});
+
 test('room geometry respects each solved grid and varies by level', () => {
   const seen = new Set<string>(),
     catalog = new Set<string>(),

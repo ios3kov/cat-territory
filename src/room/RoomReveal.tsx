@@ -76,6 +76,7 @@ export function RoomReveal({ board, level, levelIndex, control }: Props) {
       progress = 0,
       target = 0,
       lastFrame = 0;
+    let releasedAt: number | null = null;
     let lockedAt: number | null = null;
     let caughtUp: (() => void) | undefined;
     let finish: (() => void) | undefined;
@@ -90,7 +91,12 @@ export function RoomReveal({ board, level, levelIndex, control }: Props) {
       const now = performance.now();
       progress = reduced.matches
         ? target
-        : followRoll(progress, target, now - lastFrame);
+        : followRoll(
+            progress,
+            target,
+            now - lastFrame,
+            releasedAt === null ? 0 : now - releasedAt,
+          );
       lastFrame = now;
       if (finish && lockedAt === null && progress === 1) lockedAt = now;
       const elapsed = lockedAt === null ? null : now - lockedAt;
@@ -127,6 +133,7 @@ export function RoomReveal({ board, level, levelIndex, control }: Props) {
         const inSync = progress === target;
         const returning = next < target;
         target = next;
+        releasedAt = null;
         lockedAt = null;
         // The slider already runs on the frame clock during playback.
         // Only pointer events need to be coalesced into the next frame.
@@ -144,6 +151,7 @@ export function RoomReveal({ board, level, levelIndex, control }: Props) {
       ready: () => !!paint,
       catchUp() {
         if (!paint || progress === target) return;
+        releasedAt = performance.now();
         return new Promise<void>((resolve) => {
           caughtUp = resolve;
           schedule();
@@ -168,6 +176,10 @@ export function RoomReveal({ board, level, levelIndex, control }: Props) {
           }
         }
         return new Promise<void>((resolve) => {
+          // A late download can bypass catchUp. Start the cat clock now
+          // only if the last furnishing frame has already been drawn.
+          if (progress === 1) lockedAt = performance.now();
+          else releasedAt = performance.now();
           finish = resolve;
           schedule();
         });
