@@ -292,6 +292,10 @@ test('completed drag holds at the endpoint before the dock morphs back', async (
   isMobile,
 }) => {
   await win(page, isMobile, 0, true);
+  await expect(page.locator('.room-reveal')).toHaveAttribute(
+    'data-progress',
+    '0',
+  );
   const bounds = (await track(page).boundingBox())!;
   const thumb = (await slider(page).boundingBox())!;
   const x = thumb.x + thumb.width / 2,

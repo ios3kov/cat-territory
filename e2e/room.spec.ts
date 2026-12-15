@@ -412,9 +412,12 @@ test('the slider controls the room, then releasing it starts the cats', async ({
     const layer = page.locator('.board-transition-new-layer');
     await expect(layer).toBeHidden();
     await expect(layer).toHaveCSS('overflow', 'hidden');
-    const clip = (await layer.boundingBox())!;
-    const sheet = (await layer.locator('.board-wrap').boundingBox())!;
-    expect(sheet.y + sheet.height).toBeLessThanOrEqual(clip.y + 0.5);
+    const overhang = await layer.evaluate(
+      (el) =>
+        el.querySelector('.board-wrap')!.getBoundingClientRect().bottom -
+        el.getBoundingClientRect().top,
+    );
+    expect(overhang).toBeLessThanOrEqual(0.5);
     await expect(layer).toHaveAttribute('aria-hidden', 'true');
   };
   await page.mouse.move(x, y);
