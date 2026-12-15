@@ -40,6 +40,9 @@ test('achievement unlocks stay in the header and never cover the game', async ({
   // renderer can otherwise miss the entire interval between two queries.
   await page.clock.install();
   await startAlmostWon(page);
+  // The board starts its 950ms opening timer on mount. Advance the installed
+  // clock before the winning move, then check that the board really opened.
+  await page.clock.fastForward(1000);
   await expect(page.getByRole('grid')).not.toHaveClass(/board-assembling/);
   const now = await page.evaluate(() => Date.now());
   await page.clock.setFixedTime(now);
