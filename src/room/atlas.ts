@@ -14,7 +14,7 @@ export const atlas = {
   bistro: [526, 748, 239, 252],
   ottoman: [771, 748, 325, 223],
   linen: [1102, 748, 350, 217],
-  moss: [1458, 748, 370, 216],
+  moss: [1458, 748, 512, 256],
   sunset: [4, 1014, 350, 214],
   plant: [360, 1014, 208, 212],
   chair: [574, 1014, 223, 212],
@@ -32,7 +32,7 @@ export const atlas = {
   vinyl: [364, 1649, 370, 181],
   cane: [740, 1649, 339, 181],
   oval: [1085, 1649, 350, 176],
-  candle: [1441, 1649, 160, 174],
+  candle: [1441, 1649, 160, 162],
   succulent: [1607, 1649, 160, 165],
   woolTeal: [1773, 1649, 160, 165],
   roundPillow: [4, 1839, 160, 162],
@@ -46,7 +46,7 @@ export const atlas = {
   radio: [1332, 1839, 160, 137],
   pot: [920, 1234, 160, 121],
   album: [1086, 1234, 160, 121],
-  lamp: [1252, 1234, 103, 104],
+  lamp: [1252, 1234, 188, 194],
   piano: [4, 2010, 383, 182],
   studio: [412, 2010, 396, 177],
   chaise: [820, 2010, 391, 182],
@@ -58,18 +58,13 @@ export const atlas = {
 } as const;
 export type Item = keyof typeof atlas;
 
-// Measured in atlas pixels. Only the plain upholstery can widen. The arms,
-// centre piping, throw and tuft buttons keep their original proportions.
+// Only the uninterrupted upholstery of the spruce model needs widening.
+// The new moss sprite already fits four by two tiles at its native ratio.
 type Band = readonly [from: number, to: number, extra: number];
 export const sofaBands: Partial<Record<Item, readonly Band[]>> = {
   spruce: [
     [62, 150, 35],
     [198, 286, 33],
-  ],
-  moss: [
-    [132, 174, 26],
-    [208, 248, 18],
-    [275, 308, 18],
   ],
 };
 

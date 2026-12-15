@@ -199,17 +199,14 @@ export function planRoom(
 ): Piece[] {
   const theme = (index + 2) % interiors.length;
   const [sofa, carpet, chair, table, feature, companion] = interiors[theme];
-  const side = (index + Math.floor(index / 6)) % 2 === 0 ? 1 : -1;
-  const sectional = n >= 8 && [0, 4].includes(theme);
+  // After the introductory rooms, vary the preferred wall on alternate
+  // passes through the same twelve themes. Replays keep the same layout.
+  const cycle = Math.floor(index / interiors.length);
+  const flip = cycle >= 4 ? cycle % 2 : 0;
+  const side = (index + Math.floor(index / 6) + flip) % 2 === 0 ? 1 : -1;
   // A daybed replaces the sofa. It never competes with another large seat.
-  const main = sectional
-    ? 'sectional'
-    : n >= 8 && theme === 7
-      ? 'chaise'
-      : n >= 8 && theme === 10
-        ? 'sienna'
-        : sofa;
-  const sw = footprint[main][0];
+  const main =
+    n >= 8 && theme === 7 ? 'chaise' : n >= 8 && theme === 10 ? 'sienna' : sofa;
   const rugSize =
     n <= 6 ? 3 : n <= 8 ? 4 : n === 10 && carpet === 'jute' ? 6 : 5;
   const plan: Piece[] = [];
@@ -244,22 +241,54 @@ export function planRoom(
       : side > 0 && theme !== 4
         ? inset
         : margin - inset;
-  const rx = Math.round(sectional ? Math.min(targetX, n - sw) : targetX),
-    ry = Math.min(n - rugSize, top + 2);
+  // Small rooms can trade the sofa and rug positions without rotating a sprite.
+  const daybed = main === 'chaise' || main === 'sienna';
+  const rows = [top];
+  if (!daybed) rows.push(1);
+  if (n < 8) rows.push(n - 2);
+  if (n === 5) rows.push(2);
+  if (top === 2) rows.push(0);
+  const backFree = (p: Piece) =>
+    !p.cells.some((id) => hasCat(id) && Math.floor(id / n) === p.y - p.h / 2);
+  function seatOptions(item: Furnishing) {
+    const seats: Piece[] = [];
+    for (const row of rows)
+      for (let x = 0; x <= n - footprint[item][0]; x++)
+        seats.push(pieceAt(n, item, 'seat', x, row));
+    return daybed ? seats : seats.filter(backFree);
+  }
+  // If every long backrest would cover a kitten, use the short sofa
+  // from the same set. Four-wide sofas always have a clear side on 8×8+.
+  const corners =
+    n >= 8 && [0, 4].includes(theme) ? seatOptions('sectional') : [];
+  const sectional = corners.length > 0;
+  const seats = sectional ? corners : seatOptions(main);
+  const sw = footprint[sectional ? 'sectional' : main][0];
+  const rx = Math.round(sectional ? Math.min(targetX, n - sw) : targetX);
   const center = rx + rugSize / 2;
-  const seats: Piece[] = [];
-  for (let x = 0; x <= n - sw; x++)
-    seats.push(pieceAt(n, main, 'seat', x, top));
   const couch = commit(
     best(seats, (p) => {
       const axis = p.x - (sectional ? 0.65 : 0);
+      const row = p.y - p.h / 2;
+      // Prefer a clear cushion over an armrest. On a five-cell board
+      // the middle rows can only fit if the sofa overlaps the rug.
+      const middle = p.cells.filter(
+        (id) => hasCat(id) && Math.abs((id % n) + 0.5 - p.x) < p.w / 2 - 1,
+      ).length;
+      const crowding = n === 5 && row > 0 && row < n - 2 ? 3 : 0;
       return (
         -2.1 * Math.abs(axis - center) +
-        p.cells.filter(hasCat).length * 1.7 +
+        middle * 2.75 -
+        crowding -
+        (row === top ? 0 : row < top ? 1.75 : 3.5) +
         (p.x === sw / 2 || p.x === n - sw / 2 ? 0.4 : 0)
       );
     })!,
   );
+  const sofaTop = couch.y - couch.h / 2;
+  const sofaCells = new Set(couch.cells);
+  const below = sofaTop >= n - 3 && n < 8;
+  const ry = below ? 0 : Math.min(n - rugSize, sofaTop + 2);
   const carpets: Piece[] = [];
   const preferred =
     n >= 8 && (theme === 4 || (table === 'tea' && n >= 9)) ? 'oval' : table;
@@ -379,12 +408,21 @@ export function planRoom(
     let choices = options(item, kind).filter(fits);
     if (!choices.length && compact)
       choices = options(item, kind, false, compactStation).filter(fits);
+    // Place a chair under a solved cat if possible, otherwise leave it empty.
+    const armchair =
+      kind === 'seat' && ['cream', 'leather', 'teal', 'chair'].includes(item);
+    if (armchair) {
+      const safe = choices.filter(backFree);
+      const occupied = safe.filter((p) => p.cells.some(hasCat));
+      choices = occupied.length ? occupied : safe;
+    }
     const pick = best(choices, (p) => {
       const near = contact(p, rug);
       const cats = p.cells.filter(hasCat).length;
       return (
         -Math.hypot(p.x - x, p.y - y) +
         cats * 2.3 +
+        (armchair && contact(p, sofaCells) ? 1.75 : 0) +
         Math.min(near, 3) * (kind === 'seat' ? 0.65 : -0.22) +
         (outer(p) === 0 ? 0.45 : 0)
       );
@@ -394,7 +432,7 @@ export function planRoom(
   const west = mat.x > n / 2 || (mat.x === n / 2 && side === 1);
   const wing = west ? 1 : n - 1,
     far = n - wing;
-  const featureY = top === 2 ? 1 : n - 1;
+  const featureY = sofaTop === 2 || below ? 1 : n - 1;
   const work =
     n >= 7
       ? furnish(

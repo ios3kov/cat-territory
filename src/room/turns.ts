@@ -10,7 +10,6 @@ const turnStyles = [
   '--shade',
   '--glint',
   '--lift',
-  '--duck',
 ];
 
 // Move the original marks, never a canvas approximation of the board.
@@ -40,7 +39,7 @@ export function createTurns(grid: HTMLElement, n: number) {
     previous = p;
     for (const tile of tiles) {
       const { cell, at, cat, sign } = tile;
-      const pose = tileTurn(p, at);
+      const pose = tileTurn(p, at, cat);
       const state = typeof pose === 'string' ? pose : 'moving';
       if (tile.state !== state) {
         if (tile.state === 'moving')
@@ -61,11 +60,10 @@ export function createTurns(grid: HTMLElement, n: number) {
       style.setProperty('--shade', String(pose.shade));
       style.setProperty('--glint', String(pose.glint));
       style.setProperty('--lift', String(pose.lift));
-      if (cat) style.setProperty('--duck', `${Math.max(0, pose.headY - 4)}%`);
       // The kitten ducks into its own cell without fading. The stitch
       // folds to the right edge of its tile (each stitch is 45% wide).
       const motion = cat
-        ? `translateY(${pose.headY - 1}%) rotate(${pose.headTilt * sign}deg)`
+        ? `translateY(${pose.headY - 1}%) rotate(${pose.headTilt * sign}deg) scale(${pose.headScale})`
         : `translateX(${(50 / 0.45) * pose.seam}%) scaleX(${1 - pose.seam})`;
       cell.style.setProperty('--token-turn', motion);
     }

@@ -49,12 +49,45 @@ test('the two faces of each tile share an edge on the entire turn', () => {
     expect(width + pose.seam).toBeCloseTo(1, 8);
     expect(opposite).toBeCloseTo(pose.seam, 8);
   }
-  expect(motion[10]).toMatchObject({ headY: expect.any(Number) });
-  expect((motion[10] as { headY: number }).headY).toBeLessThan(0);
-  expect((motion[74] as { headY: number }).headY).toBeGreaterThan(115);
   expect(samples.reverse().map((t) => tileTurn(t, at))).toEqual(
     motion.reverse(),
   );
+});
+
+test('cats tuck inside their own cell before either face tilts', () => {
+  for (const at of [
+    lightAt(0.05, 0.95),
+    lightAt(0.5, 0.5),
+    lightAt(0.95, 0.05),
+  ]) {
+    const samples = Array.from({ length: 1001 }, (_, i) =>
+      tileTurn(i / 1000, at, true),
+    );
+    let small = false,
+      lifted = false,
+      peeked = false;
+    for (const pose of samples) {
+      if (typeof pose === 'string') continue;
+      if (pose.headScale > 0 && pose.headScale < 0.85) small = true;
+      if (pose.headY < 0) peeked = true;
+      if (pose.turn > 0) {
+        lifted = true;
+        expect(pose.headScale).toBe(0);
+      }
+      const angle = (Math.abs(pose.headTilt) * Math.PI) / 180;
+      const halfHeight =
+        0.46 *
+        pose.headScale *
+        (Math.sin(angle) + (250 / 270) * Math.cos(angle));
+      expect(halfHeight + Math.abs(pose.headY - 1) * 0.009).toBeLessThan(0.5);
+    }
+    expect(peeked && small && lifted).toBe(true);
+    expect(samples.reverse()).toEqual(
+      Array.from({ length: 1001 }, (_, i) =>
+        tileTurn((1000 - i) / 1000, at, true),
+      ),
+    );
+  }
 });
 
 test('the ridge rises into the light and settles back into the floor', () => {

@@ -1,5 +1,6 @@
 import { artWidth, atlas, coats, type Coat, type Detail } from './atlas';
 import type { Piece } from './plan';
+import { landing } from './landing';
 
 // One cat per row. A fixed permutation keeps the same identities when scrubbing or resizing.
 export function castCats(index: number, n: number) {
@@ -100,15 +101,21 @@ export function decorate(p: Piece, index: number, board: readonly number[]) {
     const scale = Math.min(p.w / sw, p.h / sh);
     const cx = p.x + (x - 0.5) * sw * scale,
       cy = p.y + (y - 0.5) * sh * scale;
-    if (
-      p.cells.some(
-        (id) =>
-          board[id] === 2 &&
-          Math.hypot((id % n) + 0.5 - cx, Math.floor(id / n) + 0.5 - cy) <
-            0.49 + width * sw * scale * 0.6,
+    const clearance = 0.49 + width * sw * scale * 0.6;
+    // Keep both the initial target and the settled paws clear.
+    for (const id of p.cells) {
+      if (board[id] !== 2) continue;
+      const col = id % n,
+        row = Math.floor(id / n);
+      const dx = col + 0.5 - cx,
+        dy = row + 0.5 - cy;
+      const offset = landing(p, col, row);
+      if (
+        Math.hypot(dx, dy) < clearance ||
+        Math.hypot(dx + offset.x, dy + offset.y) < clearance
       )
-    )
-      return false;
+        return false;
+    }
     add(item, x, y, width, angle, after);
     return true;
   }
@@ -141,7 +148,7 @@ export function decorate(p: Piece, index: number, board: readonly number[]) {
         1 - offset,
         0.463,
         width(b),
-        b === 'novel' ? 0.177 : 0.079,
+        b === 'novel' ? 0.177 : b === 'candle' ? 0 : 0.079,
         first ? 459 : 275,
       );
       break;
@@ -150,14 +157,9 @@ export function decorate(p: Piece, index: number, board: readonly number[]) {
       add(a, 0.49, 0.436, a === 'album' ? 0.65 : 0.53, -0.12, 380);
       break;
     case 'shelf':
-      add(
-        index % 2 === 0 ? 'radio' : 'candle',
-        0.523,
-        0.255,
-        0.181,
-        -0.045,
-        481,
-      );
+      // Leave the vertical book divider and the front lip clear.
+      if (index % 2 === 0) add('radio', 0.6, 0.27, 0.175, 0, 481);
+      else add('candle', 0.6, 0.27, 0.132, 0, 481);
       break;
     case 'wicker':
       add(yarn[style % 4], 0.35, 0.36, 0.374, -0.12, 180);
@@ -199,7 +201,8 @@ export function decorate(p: Piece, index: number, board: readonly number[]) {
         pillow(cushions[(style + 1) % 4], 0.665, 0.462, 0.221, 0.172, 568);
       break;
     case 'paprika':
-      pillow('sprigPillow', 0.253, 0.536, 0.25, -0.176, 440);
+      if (!pillow('sprigPillow', 0.253, 0.536, 0.25, -0.176, 440))
+        pillow('sprigPillow', 0.633, 0.361, 0.203, -0.176, 440);
       break;
     case 'moss':
       pillow('stripePillow', 0.704, 0.536, 0.22, 0.19, 410);
@@ -208,25 +211,9 @@ export function decorate(p: Piece, index: number, board: readonly number[]) {
     case 'cream':
     case 'teal':
     case 'chair':
-      for (const [x, y, width] of [
-        [0.459, 0.51, 0.482],
-        [0.634, 0.658, 0.398],
-        [0.357, 0.66, 0.398],
-        [0.635, 0.36, 0.398],
-        [0.362, 0.356, 0.398],
-      ]) {
-        if (
-          pillow(
-            cushions[(style + 2) % 4],
-            x,
-            y,
-            width,
-            x > 0.5 ? 0.22 : -0.21,
-            403,
-          )
-        )
-          break;
-      }
+      // An occupied armchair has only one usable cushion.
+      if (!p.cells.some((id) => board[id] === 2))
+        add(cushions[(style + 2) % 4], 0.459, 0.51, 0.482, -0.21, 403);
       break;
   }
   return result;

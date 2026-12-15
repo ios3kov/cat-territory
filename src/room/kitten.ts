@@ -293,6 +293,22 @@ export function kitten(c: Jump, heads: Source, shadow: Source) {
     g.rotate(c.angle + turn);
     const unit = step * 0.01 * scale;
     g.scale(c.mirror ? -unit : unit, unit);
+    // Add compact contact directly beneath the feet and weight-bearing
+    // haunches. The broad floor shadow remains below the airborne cat.
+    if (c.soft && z < 0.85) {
+      const shape = poses[c.resting];
+      const curl = c.resting === 'curl' ? m.rest : 0;
+      const x = mix(11, shape.front[0], m.rest);
+      const y = mix(28, shape.front[1], m.rest);
+      g.globalAlpha *= 1 - z / 0.85;
+      spot(g, shadow, 0, mix(7, shape.hips[1], m.rest) + 8, 35, 25);
+      if (c.resting !== 'belly' || m.rest < 1) {
+        if (c.resting === 'belly') g.globalAlpha *= 1 - m.rest;
+        for (const sign of [-1, 1])
+          spot(g, shadow, x * sign - 12 * curl, y + 6, 13, 6);
+      }
+      g.globalAlpha = opacity;
+    }
     // A single sampling path prevents a sharpness change on the final frame.
     if (!resting || m.tail < 1) {
       ctx.setTransform(2.4, 0, 0, 2.4, 144, 144);

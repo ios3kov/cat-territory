@@ -283,10 +283,12 @@
     var(--tile-grain);
 }
 .game-card .cell[data-turn='moving'] .live-cat {
-  clip-path: inset(-15% -15% var(--duck) -15%);
+  transform-origin: center;
 }
 .game-card .cell[data-turn='moving'] :is(.live-cat[data-coat], .mark-x) {
-  transform: var(--token-turn);
+  /* Override the win keyframe without cancelling it. Re-enabling the
+     animation when scrubbing backwards would replay the victory hop. */
+  transform: var(--token-turn) !important;
 }
 .cell[data-turn='floor'] :is(.live-cat, .mark-x) {
   visibility: hidden;

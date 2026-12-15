@@ -8,12 +8,12 @@ test('the two cushions meet at the centre and the arms keep their width', () => 
   // Locations in the source artwork, before the upholstery is fitted.
   for (const [item, seam, arm] of [
     ['spruce', 174, 54],
-    ['moss', 190, 52],
+    ['moss', 256, 64],
   ] as const) {
     const [, , width, height] = atlas[item];
     let x = seam,
       end = arm;
-    for (const [from, to, extra] of sofaBands[item]!) {
+    for (const [from, to, extra] of sofaBands[item] ?? []) {
       expect(from).toBeGreaterThanOrEqual(end);
       expect(to).toBeGreaterThan(from);
       expect(to <= seam || from >= seam).toBe(true);

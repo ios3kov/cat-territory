@@ -1,5 +1,6 @@
 import { castCats, puzzleCoats } from './accents';
 import type { Piece } from './plan';
+import { landing } from './landing';
 
 // The furniture and props reach their last keyframe before the first crouch.
 export const furnishedAt = 2200;
@@ -29,16 +30,16 @@ export function planJumps(
   const n = Math.sqrt(board.length);
   const cats = castCats(index, n);
   const faces = puzzleCoats(index, n);
-  const seats = new Set(
-    parts.filter((p) => p.kind === 'seat').flatMap((p) => p.cells),
-  );
+  const seats = parts.filter((p) => p.kind === 'seat');
   const arrivals = board
     .flatMap((value, id) => {
       if (value !== 2) return [];
       const row = Math.floor(id / n),
         col = id % n;
       const cat = cats[row];
-      const soft = seats.has(id);
+      const seat = seats.find((p) => p.cells.includes(id));
+      const soft = !!seat;
+      const offset = seat ? landing(seat, col, row) : { x: 0, y: 0 };
       const priority = parts[0]?.cells.includes(id) ? 2 : soft ? 1 : 0;
       const order = [
         row + 0.4 * col,
@@ -46,7 +47,7 @@ export function planJumps(
         n - row - 0.36 * col,
         n - col + 0.44 * row,
       ][index % 4];
-      return [{ ...cat, id, row, col, soft, priority, order }];
+      return [{ ...cat, id, row, col, soft, offset, priority, order }];
     })
     .sort((a, b) => a.order - b.order);
   if (arrivals.length) {
