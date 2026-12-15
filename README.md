@@ -44,7 +44,7 @@ npm run audit:prod
 npm run audit:all
 ```
 
-The Playwright matrix covers desktop, mobile portrait, mobile landscape and WebKit/iPhone profiles. Native touch regressions control application time without changing gesture thresholds.
+Playwright runs the full suites on desktop and portrait mobile profiles. A rotation test verifies that phones return to the same board after the portrait prompt in Chromium and WebKit. Native touch regressions control application time without changing gesture thresholds.
 
 Performance checks distinguish renderer CPU throttling from Worker generation. These browser profiles do not replace physical-device testing.
 

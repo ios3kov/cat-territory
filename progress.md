@@ -363,3 +363,9 @@ A stable clock reader calculates elapsed time at every save. Victory stops the c
 - Draw native-resolution room frames in a worker. Keep only the latest pending position and show each frame with its tile and slider updates. Resume local drawing if the worker stalls or cannot start. Track fresh room frames separately from animation callbacks.
 - On level 34, two paired runs averaged 16.5 then 22.8 slider callbacks per second. Fresh cat frames averaged 15.6 then 16.3 per second. Chromium slowed the renderer 6×, while workers ran at host speed. Real older phones remain untested.
 - Passed type checks, lint, formatting, production build, 50 release checks, offline asset checks and performance checks with the existing limits. Tested audio, room restoration, worker fallback and offline reload in Chromium and WebKit. Checked touch gestures in Chromium. Full CI remains pending. Local only.
+
+### Portrait play · 2026-12-15
+
+- Kept the portrait manifest and removed the split board layout. Rotating a phone in a browser now shows a short prompt while keeping the game mounted. Large screens retain the portrait column.
+- Removed the duplicate landscape projects in Chromium, WebKit and offline suites. Replaced the side-by-side acceptance test with a phone rotation check in both engines. It verifies the original board, the player's mark, usable buttons and Undo on return.
+- The new test passed on mobile Chromium and WebKit. Formatting, lint, types, 50 release tests, the build and asset checks passed.

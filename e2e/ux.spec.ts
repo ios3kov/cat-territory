@@ -110,3 +110,39 @@ test('Hint is visually neutral until the idle timer actually expires', async ({
   const restored = page.getByRole('button', { name: 'Hint', exact: true });
   await expect(restored).not.toHaveClass(/hint-attention/);
 });
+
+test('turning a phone upright restores the same board and controls', async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, 'Only phones need the rotation prompt');
+  await seedGeneratedLevel(page);
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto('/');
+  const tip = page.getByText('Turn your phone upright', { exact: true });
+  const grid = page.getByRole('grid');
+  await expect(tip).toBeHidden();
+  await page.getByRole('button', { name: 'Skip introduction' }).click();
+  const cell = grid.locator('[data-cell-index="9"]');
+  await cell.tap();
+  await expect(cell).toHaveAttribute('aria-label', /marked X/);
+  const original = await grid.elementHandle();
+  await page.setViewportSize({ width: 568, height: 320 });
+  await expect(tip).toBeInViewport({ ratio: 1 });
+  await expect(grid).toBeHidden();
+  await page.setViewportSize({ width: 320, height: 568 });
+  await expect(tip).toBeHidden();
+  await expect(grid).toBeVisible();
+  expect(await original!.evaluate((el) => el.isConnected)).toBe(true);
+  await expect(cell).toHaveAttribute('aria-label', /marked X/);
+  const board = (await grid.boundingBox())!;
+  const dock = (await page.locator('.action-dock').boundingBox())!;
+  expect(dock.y).toBeGreaterThanOrEqual(board.y + board.height - 1);
+  for (const button of await page.locator('.action-row button').all()) {
+    await expect(button).toBeInViewport({ ratio: 1 });
+    expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(42);
+    await button.tap({ trial: true });
+  }
+  await page.getByRole('button', { name: 'Undo', exact: true }).tap();
+  await expect(cell).toHaveAttribute('aria-label', /empty/);
+});
