@@ -381,3 +381,8 @@ A stable clock reader calculates elapsed time at every save. Victory stops the c
 - A stalled main thread could leave the room behind a stationary handle for many seconds. Measure time since the last movement, preserve the first 120 ms and catch up to the current position. The cat clock still requires release.
 - Composite the finished canvas on the same solid surface before both PNG captures. This avoids comparing a round-tripped translucent image against a raw canvas. Retain the full resolution check and both colour limits.
 - Mobile WebKit passed Rainy Garden restoration and both fallback modes locally. Added deterministic stalled-frame coverage. Build, lint, types, format and asset checks passed.
+
+### Two-tab update check · 2026-12-15
+
+- The release marker can precede the ownership decision. Wait for the grid or the transfer button before checking whether this tab needs to acquire the game. Keep the saved mark, single active board and offline reload assertions.
+- The two-tab update passed three consecutive times on each desktop Chromium, mobile Chromium and mobile WebKit profile. Production files are unchanged by this test fix.
