@@ -335,3 +335,9 @@ A stable clock reader calculates elapsed time at every save. Victory stops the c
 - Rebuilt the 2048 × 2392 atlas from 48 original PNG regions and eight original-resolution sprites. Restored 1402 × 584 portraits, the header kitten, grain, tray and yarn. Artwork adds 885,983 bytes overall. Sample the room at up to 3× density with a 1280 px limit.
 - All ten puzzle portraits blink or briefly open smiling eyes. The muzzle leads each head turn. Keep expressions out of victory and reduced-motion states.
 - Type checking, lint, formatting, build, offline asset check, 50 release tests and 11 isolated room and sofa tests passed. Played level 1 locally through room completion. Inspected 50 portrait poses, scrubbed 6×6 and 10×10 grids, and checked levels 3, 5, 29 and 36. Full Playwright browser suites and physical iPhone testing remain outstanding. Local changes only.
+
+### PR 47 · Cat motion verification · 2026-12-15
+
+- Reproduced the failing check from GitHub run 49521873591 on 20c31cd in all three Chromium profiles. For the orange cat, the left edge moved 4.2% of the head width on desktop while the muzzle centre moved 7.7% and the eye midpoint moved 10.0%. Perspective and rotation change the bounding box width.
+- Measure the centre against a front-facing head, keep the 5% threshold and require the muzzle's own transform to change. Preserve all blink, turn, suspension and reduced-motion assertions. No gameplay or artwork change.
+- On macOS, 16:47 UTC, the patched test suite passed all 9 Chromium and 6 WebKit cat-motion cases plus both WebKit victory slider cases with retries disabled. Formatting, type checks, lint, 50 release tests and build passed. GitHub still needs to run the full suite, including performance after the earlier package mirror HTTP 403.

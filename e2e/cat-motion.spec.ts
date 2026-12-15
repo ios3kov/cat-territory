@@ -101,22 +101,33 @@ test('idle cats have distinct motion and restore after a hidden tab suspends', a
           ? open.transform !== shut.transform
           : open.clip !== shut.clip;
       });
+      // Perspective and body rotation move the bounding box edges unevenly.
+      // Track the muzzle centre against the width of a front-facing head.
+      const centerX = () => {
+        const { x, width } = muzzle.getBoundingClientRect();
+        return x + width / 2;
+      };
+      at(head, 0);
       const neutral = head.getBoundingClientRect();
       const left = at(head, 0.18);
-      at(muzzle, 0.18);
-      const x = muzzle.getBoundingClientRect().x;
+      const lookLeft = at(muzzle, 0.18);
+      const x = centerX();
       const right = at(head, 0.66);
-      at(muzzle, 0.66);
+      const lookRight = at(muzzle, 0.66);
       return {
         duration: getComputedStyle(head).animationDuration,
         turns: left.transform !== right.transform,
-        shifts: muzzle.getBoundingClientRect().x - x > neutral.width * 0.05,
+        shifts: lookLeft.transform !== lookRight.transform,
+        travel: (centerX() - x) / neutral.width,
         blinks,
       };
     });
   });
   expect(new Set(poses.map((p) => p.duration)).size).toBe(3);
-  expect(poses.every((p) => p.turns && p.shifts && p.blinks)).toBe(true);
+  for (const pose of poses) {
+    expect(pose).toMatchObject({ turns: true, shifts: true, blinks: true });
+    expect(pose.travel).toBeGreaterThan(0.05);
+  }
   await page.screenshot({ path: testInfo.outputPath('cats-and-colors.png') });
   await page.evaluate(() => {
     Object.defineProperty(document, 'visibilityState', {
