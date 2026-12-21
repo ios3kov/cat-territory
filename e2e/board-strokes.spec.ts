@@ -33,6 +33,10 @@ async function start(page: Page, history: number[][] = []) {
   await expect(
     page.locator('.board:not(.board-assembling) .live-cat'),
   ).toHaveCount(9);
+  // Synthetic events bypass Playwright's normal actionability checks.
+  // Wait for stable, hittable tiles before sampling their centers.
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  await page.locator('[data-cell-index="90"]').click({ trial: true });
 }
 
 type Sample = ['down' | 'move' | 'up' | 'cancel' | 'lost', number, number?];
