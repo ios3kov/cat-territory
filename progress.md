@@ -431,3 +431,21 @@ The original root background computed to #f2efe9. Its specificity overrode the g
 - The new test reproduced the light root and default status bar before the change. It passed on Chromium, mobile Chromium and WebKit after the fix, including simulated 59 px top and 34 px bottom insets. Browser emulation does not draw the native status bar.
 - The release audit required the transitive development dependency semver 6.3.2. Both audits passed, and a clean build with the patch produced identical game files before the status area change.
 - Verified the rollback archive against all 22 public files of the previous release. Keep the release workflow and storage format unchanged.
+
+## Mobile feedback and preparation, 21 December 2026
+
+Baseline e1f5969. No save format, asset, resolution, dependency or deployment changes.
+
+- A touch now starts a reversible preview on release. Only confirmation can save a mark or trigger sound and vibration.
+- A second contact can reserve a cat without an extra history entry. Touch timing remains 70–240 ms.
+- In headless Chromium, median time from release to first visible feedback fell from 350 to 31 ms.
+- Each build received 16 taps on level 34 at 390×844, DPR 3 and 6× renderer throttling. Worker speed was unchanged.
+- Cold generation of levels 34, 44 and 65 took 15.12 s before and 5.95 s after in Node 24. Each level ran once per version.
+- The comparison matched 60 puzzles and 384 analyses. Generation still checks the final board for uniqueness.
+- In the 1050 px room fixture the main-thread painter created 30 intermediate canvases on setup, down from 38.
+- Initial surface area fell from 1,353,836 to 203,888 pixels. Lighting is allocated later. This does not measure peak memory.
+- All 22 reference frames matched in Chromium. WebKit channel differences reached 2/255, also seen comparing the baseline with itself.
+- Throttled drag updates averaged 9.7 then 9.3 frames/s and jumps averaged 16.8 then 17.6. Drag p95 stayed at 175 ms.
+- This is inconclusive for smoothness. Sustained 30 fps and physical phone performance remain unverified.
+- Verified mobile touch timing, strokes, erasing, Undo, save boundaries, solver equivalence, fallback, build checks and production profiling.
+- Restore the preceding release or revert this change to roll back. Player data needs no conversion.

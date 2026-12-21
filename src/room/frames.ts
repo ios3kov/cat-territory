@@ -20,6 +20,7 @@ export function roomFrames(
   animate: boolean,
 ) {
   const pixels = ctx.canvas.width;
+  const pendingInputs: ImageBitmap[] = [];
   let worker: Worker | undefined;
   let local: ReturnType<typeof createPainter> | undefined;
   let active: Frame | undefined;
@@ -27,18 +28,21 @@ export function roomFrames(
   let ready = false;
   let timer: number | undefined;
   let displayed = 0;
+  let disposed = false;
 
-  function stop() {
+  function release() {
     window.clearTimeout(timer);
     worker?.terminate();
     worker = undefined;
+    for (const bitmap of pendingInputs) bitmap.close();
+    pendingInputs.length = 0;
     active = queued = undefined;
     local = undefined;
   }
 
   function publish(frame: Frame) {
     displayed = frame.time;
-    if (displayed === duration) stop();
+    if (displayed === duration) release();
     frame.present();
   }
 
@@ -55,8 +59,10 @@ export function roomFrames(
   }
 
   function recover() {
+    // A late decode failure or worker event must not reset the local painter.
+    if (!worker) return;
     const frame = queued ?? active;
-    stop();
+    release();
     if (frame) drawLocal(frame);
   }
 
@@ -96,8 +102,14 @@ export function roomFrames(
       window.clearTimeout(timer);
       try {
         ctx.resetTransform();
-        ctx.clearRect(0, 0, pixels, pixels);
-        ctx.drawImage(data, 0, 0);
+        // The bitmap covers the entire field, including the transparent
+        // pixels revealed by winding back. Replace it in a single draw.
+        ctx.globalCompositeOperation = 'copy';
+        try {
+          ctx.drawImage(data, 0, 0);
+        } finally {
+          ctx.globalCompositeOperation = 'source-over';
+        }
       } catch {
         recover();
         return;
@@ -112,17 +124,21 @@ export function roomFrames(
         begin(next);
       }
     };
-    const [furniture, faces] = await Promise.all([
-      createImageBitmap(images.furniture),
-      createImageBitmap(images.faces),
-    ]);
-    if (worker !== instance) {
-      furniture.close();
-      faces.close();
-      return;
+    // The two decodes can settle independently, even after timeout or resize.
+    async function decode(image: HTMLImageElement) {
+      const bitmap = await createImageBitmap(image);
+      if (worker === instance) pendingInputs.push(bitmap);
+      else bitmap.close();
+      return bitmap;
     }
+    const [furniture, faces] = await Promise.all([
+      decode(images.furniture),
+      decode(images.faces),
+    ]);
+    if (worker !== instance) return;
     const setup: RoomSetup = { pixels, board, level, furniture, faces };
     instance.postMessage(setup, [furniture, faces]);
+    pendingInputs.length = 0;
     ready = true;
     send();
   }
@@ -140,6 +156,7 @@ export function roomFrames(
     // Never build up a queue of old pointer positions. A repeated request
     // for the same time can reuse the bitmap already on its way.
     draw(time: number, present: () => void) {
+      if (disposed) return;
       const frame = { time, present };
       if (!active) begin(frame);
       else if (active.time === time) {
@@ -147,6 +164,9 @@ export function roomFrames(
         queued = undefined;
       } else queued = frame;
     },
-    stop,
+    stop() {
+      disposed = true;
+      release();
+    },
   };
 }

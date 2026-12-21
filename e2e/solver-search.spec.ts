@@ -2,11 +2,19 @@ import { test, expect } from '@playwright/test';
 import { analyzePuzzle } from '../src/puzzleEngine';
 import { countRegionSolutions } from '../src/regionSearch';
 import { getLevel } from '../src/infiniteLevels';
-import { getLogicalHint, type BoardCell } from '../src/logicalEngine';
+import {
+  analyzeLogicalPuzzle,
+  getLogicalHint,
+  type BoardCell,
+} from '../src/logicalEngine';
 
 // Independent pre-F14 row/column DFS. Its traversal defines the public
 // analyzer's first solution and persisted searchNodes, including limit exits.
-function reference(regions: number[][], limit = 2) {
+function reference(
+  regions: number[][],
+  limit = 2,
+  required?: readonly [number, number],
+) {
   const size = regions.length,
     columns = new Set<number>(),
     groups = new Set<number>(),
@@ -22,6 +30,7 @@ function reference(regions: number[][], limit = 2) {
       return;
     }
     for (let col = 0; col < size; col++) {
+      if (required?.[0] === row && required[1] !== col) continue;
       const group = regions[row][col];
       if (columns.has(col) || groups.has(group)) continue;
       if (previous !== null && Math.abs(col - previous) <= 1) continue;
@@ -141,6 +150,32 @@ test.describe('F14 solver equivalence', () => {
             expect(first).toEqual(expected.firstSolution);
         }
       }
+  });
+
+  test('a search through the moved cell agrees with independent row traversal', () => {
+    for (const regions of boards()) {
+      const size = regions.length;
+      for (let row = 0; row < size; row++)
+        for (let col = 0; col < size; col++) {
+          const required = [row, col] as const;
+          const expected = reference(regions, 1, required);
+          const actual = countRegionSolutions(regions, 1, required);
+          expect(actual.count).toBe(expected.solutionCount);
+          if (actual.first) expect(actual.first[row]).toBe(col);
+        }
+    }
+  });
+
+  test('reuse of a proven solution preserves difficulty and contradiction scoring', () => {
+    for (const regions of [...boards(), getLevel(33).regions]) {
+      const original = analyzeLogicalPuzzle(regions);
+      for (const limit of [1, 2]) {
+        const actual = analyzePuzzle(regions, limit);
+        expect(actual.logicalSolved).toBe(original.solved);
+        expect(actual.logicalScore).toBe(original.score);
+        expect(actual.difficulty).toBe(original.difficulty);
+      }
+    }
   });
 
   test('hint arrays and mutable region matrices cannot leak between analyses', () => {

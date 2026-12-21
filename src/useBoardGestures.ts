@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import {
   DOUBLE_TAP_MS,
@@ -12,7 +12,7 @@ import {
 } from './game';
 import { haptic } from './haptics';
 type DragMode = 'paint' | 'erase';
-type InputSource = 'tap' | 'swipe' | 'auto';
+type InputSource = 'touch' | 'tap' | 'swipe' | 'auto';
 type DragState = {
   startIdx: number;
   startX: number;
@@ -66,6 +66,8 @@ export function useBoardGestures({
   onCorrectCat,
   onMistake,
 }: Options) {
+  // Feedback can precede recognition. Only a confirmed input mutates the board.
+  const [previewCell, setPreviewCell] = useState<number | null>(null);
   const boardRef = useRef(board),
     historyRef = useRef(history),
     lastTap = useRef<{
@@ -86,7 +88,9 @@ export function useBoardGestures({
   };
   const clearPendingTap = () => {
     const tap = lastTap.current;
-    if (tap) window.clearTimeout(tap.timer);
+    if (!tap) return;
+    window.clearTimeout(tap.timer);
+    if (tap.pointerType === 'touch') setPreviewCell(null);
     lastTap.current = null;
   };
   useLayoutEffect(() => {
@@ -204,7 +208,7 @@ export function useBoardGestures({
     haptic('cat');
     animateSmartMarks(firstFrame, finalBoard, [idx]);
   };
-  const markCell = (idx: number) => {
+  const markCell = (idx: number, source: InputSource = 'tap') => {
     const current = boardRef.current;
     if (current[idx] === 2 || fixedCells.has(idx)) return;
     onFirstInteraction?.();
@@ -212,14 +216,15 @@ export function useBoardGestures({
       next = [...current] as CellState[];
     next[idx] = mode === 'erase' ? 0 : 1;
     commitBoard(next);
-    onCellChange?.(idx, mode, 'tap');
+    onCellChange?.(idx, mode, source);
     haptic(mode);
   };
   const flushPendingTap = () => {
     const tap = lastTap.current;
     if (!tap) return;
     clearPendingTap();
-    if (!disabled && !feedbackLocked.current) markCell(tap.idx);
+    if (!disabled && !feedbackLocked.current)
+      markCell(tap.idx, tap.pointerType === 'touch' ? 'touch' : 'tap');
   };
   const keyboardMark = (idx: number) => {
     if (disabled || feedbackLocked.current || fixedCells.has(idx)) return;
@@ -271,7 +276,8 @@ export function useBoardGestures({
       return;
     }
     flushPendingTap();
-    // Never put a speculative X in the DOM, undo stack or saved game.
+    if (pointerType === 'touch' && boardRef.current[idx] !== 2)
+      setPreviewCell(idx);
     const timer = window.setTimeout(
       flushPendingTap,
       tapWindow(pointerType) + 1,
@@ -290,6 +296,7 @@ export function useBoardGestures({
         Date.now() - pending.time <= tapWindow(pointerType)
       ) {
         window.clearTimeout(pending.timer);
+        if (pointerType === 'touch') setPreviewCell(null);
       } else flushPendingTap();
     }
     if (fixedCells.has(idx)) return;
@@ -460,6 +467,19 @@ export function useBoardGestures({
       pointerEnd();
   };
   return {
+    previewCell,
+    cancelPreview: () => {
+      const tap = lastTap.current;
+      if (
+        !tap ||
+        tap.pointerType !== 'touch' ||
+        boardRef.current[tap.idx] === 2 ||
+        dragRef.current
+      )
+        return false;
+      clearPendingTap();
+      return true;
+    },
     handleTap,
     finishPendingMark: () => {
       if (!dragRef.current) flushPendingTap();

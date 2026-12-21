@@ -5,7 +5,7 @@ import faceUrl from '../attic/faces.webp';
 import { followRoll } from './light';
 import { roomFrames } from './frames';
 import { createTurns } from './turns';
-import { duration, roomTime } from './jumps';
+import { duration, firstPeek, furnishedAt, roomTime } from './jumps';
 import { roomPixels } from './stage';
 import './room.css';
 
@@ -126,7 +126,9 @@ export function RoomReveal({
             : 'resting';
       // Commit the tiles, the automated roll and the room together. A
       // direct drag still moves the handle immediately under the finger.
-      paint.draw(time, () => {
+      // Until the first kitten appears, the furnished frame is unchanged.
+      const pose = time > furnishedAt && time <= firstPeek ? furnishedAt : time;
+      paint.draw(pose, () => {
         displayed = position;
         turns.sync(position, simple);
         if (arrivals === 'waiting' && follow === followSlider)
@@ -253,6 +255,8 @@ export function RoomReveal({
       control.current = null;
       cancelAnimationFrame(frame);
       paint?.stop();
+      // Release the device-sized backing store on unmount, including WebKit.
+      canvas.width = canvas.height = 0;
       observer?.disconnect();
       reduced.removeEventListener('change', schedule);
       if (stage) delete stage.dataset.roomReady;

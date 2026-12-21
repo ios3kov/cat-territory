@@ -130,14 +130,27 @@ const poses: Record<Jump['resting'], Rest> = {
   },
 };
 
-function drawKitten(g: Ctx, c: Jump, m: Motion, heads: Source) {
-  const [fur, dark, cream] = coats[c.face];
-  const { impact, reach, rest, crouch, z, rear } = m;
-  const shape = poses[c.resting];
-  const body = material(fur, [0, 3, 9].includes(c.face) ? dark : undefined);
+// Resolve pigment and the 26 tail brushes once per coat instead of on
+// every pose. All brushes refer to the existing shared material surfaces.
+function brushes(face: number) {
+  const [fur, dark, cream] = coats[face];
+  const body = material(fur, [0, 3, 9].includes(face) ? dark : undefined);
   const limb = material(fur),
     paw = material(cream),
     stripe = material(dark);
+  const tip = [0, 2, 3, 6, 9].includes(face) ? paw : stripe;
+  const tailBrushes = Array.from({ length: 26 }, (_, i) =>
+    i > 20 ? tip : i % 10 < 3 ? stripe : limb,
+  );
+  return { body, limb, paw, tailBrushes };
+}
+const palettes: ReturnType<typeof brushes>[] = [];
+function drawKitten(g: Ctx, c: Jump, m: Motion, heads: Source) {
+  const { impact, reach, rest, crouch, z, rear } = m;
+  const shape = poses[c.resting];
+  const { body, limb, paw, tailBrushes } = (palettes[c.face] ??= brushes(
+    c.face,
+  ));
   const high = z * 12,
     headHeight = z * 13;
   const hx = mix(0, shape.hips[0], rest);
@@ -166,15 +179,7 @@ function drawKitten(g: Ctx, c: Jump, m: Motion, heads: Source) {
         u = 1 - t;
       const x = u * u * hx + 2 * u * t * bx + t * t * tx;
       const y = u * u * hy + 2 * u * t * by + t * t * ty;
-      const brush =
-        i > 20
-          ? [0, 2, 3, 6, 9].includes(c.face)
-            ? paw
-            : stripe
-          : i % 10 < 3
-            ? stripe
-            : limb;
-      spot(g, brush, x, y, 6.6 + 0.68 * t);
+      spot(g, tailBrushes[i], x, y, 6.6 + 0.68 * t);
     }
   }
   if (c.resting !== 'curl') tail();

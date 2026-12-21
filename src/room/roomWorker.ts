@@ -16,7 +16,8 @@ self.onmessage = ({ data }: MessageEvent<RoomSetup | number>) => {
     canvas = new OffscreenCanvas(pixels, pixels);
     const ctx = canvas.getContext('2d')!;
     ctx.imageSmoothingQuality = 'high';
-    draw = createPainter(ctx, furniture, board, level, faces);
+    // Each transfer leaves a transparent backing store for the next frame.
+    draw = createPainter(ctx, furniture, board, level, faces, true);
     return;
   }
   draw(data);

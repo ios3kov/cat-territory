@@ -3,6 +3,7 @@
 export function countRegionSolutions(
   regions: number[][],
   limit = 2,
+  required?: readonly [row: number, col: number],
 ): { count: number; first: number[] | null } {
   const size = regions.length,
     all = (1 << size) - 1,
@@ -60,6 +61,10 @@ export function countRegionSolutions(
       if (count >= limit) return;
     }
   };
-  search(0, 0, 0);
+  if (required) {
+    const [row, col] = required;
+    placement[row] = col;
+    search(1 << row, 1 << col, 1 << regions[row][col]);
+  } else search(0, 0, 0);
   return { count, first };
 }
