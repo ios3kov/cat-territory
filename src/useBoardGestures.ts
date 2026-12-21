@@ -19,13 +19,18 @@ type DragState = {
   startY: number;
   pointerType: string;
   moved: boolean;
-  historySaved: boolean;
+  historyBefore: CellState[][] | null;
+  pointerId: number;
+  grid: HTMLElement;
+  lastCell: number | null;
+  points: { x: number; y: number }[];
   mode: DragMode;
   visited: Set<number>;
   snapshot: CellState[];
 };
 type Options = {
   board: CellState[];
+  history: CellState[][];
   level: Level;
   setBoard: Dispatch<SetStateAction<CellState[]>>;
   setHistory: Dispatch<SetStateAction<CellState[][]>>;
@@ -46,6 +51,7 @@ type Options = {
 };
 export function useBoardGestures({
   board,
+  history,
   level,
   setBoard,
   setHistory,
@@ -61,6 +67,7 @@ export function useBoardGestures({
   onMistake,
 }: Options) {
   const boardRef = useRef(board),
+    historyRef = useRef(history),
     lastTap = useRef<{
       idx: number;
       time: number;
@@ -70,9 +77,13 @@ export function useBoardGestures({
     dragRef = useRef<DragState | null>(null),
     feedbackLocked = useRef(false),
     moveFrameRef = useRef<number | null>(null),
-    pendingMoveRef = useRef<{ x: number; y: number } | null>(null),
     smartMarkTimersRef = useRef<number[]>([]),
     smartFinalRef = useRef<CellState[] | null>(null);
+  const endStroke = () => {
+    const drag = dragRef.current;
+    if (drag?.moved) delete drag.grid.dataset.swiping;
+    dragRef.current = null;
+  };
   const clearPendingTap = () => {
     const tap = lastTap.current;
     if (tap) window.clearTimeout(tap.timer);
@@ -80,7 +91,8 @@ export function useBoardGestures({
   };
   useLayoutEffect(() => {
     boardRef.current = board;
-  }, [board]);
+    historyRef.current = history;
+  }, [board, history]);
   const clearSmartMarkTimers = () => {
     for (const timer of smartMarkTimersRef.current) clearTimeout(timer);
     smartMarkTimersRef.current = [];
@@ -92,7 +104,7 @@ export function useBoardGestures({
       if (moveFrameRef.current !== null)
         cancelAnimationFrame(moveFrameRef.current);
       moveFrameRef.current = null;
-      pendingMoveRef.current = null;
+      endStroke();
       clearPendingTap();
       clearSmartMarkTimers();
     },
@@ -100,9 +112,16 @@ export function useBoardGestures({
   );
   const isSolutionCell = (idx: number) =>
     level.solution[Math.floor(idx / level.size)] === idx % level.size;
+  // Finishing a pending tap and starting a swipe can share a React commit.
+  const pushHistory = (previous: CellState[]) => {
+    historyRef.current = [
+      ...historyRef.current.slice(-(HISTORY_LIMIT - 1)),
+      previous,
+    ];
+    setHistory(historyRef.current);
+  };
   const commitBoard = (next: CellState[]) => {
-    const previous = boardRef.current;
-    setHistory((current) => [...current.slice(-(HISTORY_LIMIT - 1)), previous]);
+    pushHistory(boardRef.current);
     boardRef.current = next;
     setBoard(next);
   };
@@ -259,37 +278,9 @@ export function useBoardGestures({
     );
     lastTap.current = { idx, time: now, timer, pointerType };
   };
-  const applyDragCell = (idx: number) => {
-    const drag = dragRef.current;
-    if (!drag || drag.visited.has(idx) || fixedCells.has(idx)) return false;
-    drag.visited.add(idx);
-    const current = boardRef.current,
-      sourceState: CellState = drag.mode === 'erase' ? 1 : 0,
-      targetState: CellState = drag.mode === 'erase' ? 0 : 1;
-    if (current[idx] !== sourceState) return false;
-    if (!drag.historySaved) {
-      setHistory((history) => [
-        ...history.slice(-(HISTORY_LIMIT - 1)),
-        drag.snapshot,
-      ]);
-      drag.historySaved = true;
-      onFirstInteraction?.();
-    }
-    const next = [...current] as CellState[];
-    next[idx] = targetState;
-    boardRef.current = next;
-    setBoard(next);
-    onCellChange?.(idx, drag.mode, 'swipe');
-    haptic(drag.mode);
-    return true;
-  };
-  const pointerDown = (
-    idx: number,
-    clientX: number,
-    clientY: number,
-    pointerType = 'mouse',
-  ) => {
-    if (disabled || feedbackLocked.current) return;
+  const pointerDown = (idx: number, event: PointerEvent, grid: HTMLElement) => {
+    if (disabled || feedbackLocked.current || dragRef.current) return;
+    const { clientX, clientY, pointerType, pointerId } = event;
     onBoardInteraction?.();
     const pending = lastTap.current;
     if (pending) {
@@ -308,70 +299,124 @@ export function useBoardGestures({
       startY: clientY,
       pointerType,
       moved: false,
-      historySaved: false,
+      historyBefore: null,
+      pointerId,
+      grid,
+      lastCell: idx,
+      points: [],
       mode: boardRef.current[idx] === 1 ? 'erase' : 'paint',
       visited: new Set(),
       snapshot: boardRef.current,
     };
   };
-  const processPointerMove = (clientX: number, clientY: number) => {
+  const flushStroke = (drag: DragState) => {
+    if (drag !== dragRef.current || disabled || !drag.points.length) return;
+    const current = boardRef.current;
+    const source = drag.mode === 'erase' ? 1 : 0;
+    const changed: number[] = [];
+    const visit = (idx: number) => {
+      if (
+        drag.visited.has(idx) ||
+        fixedCells.has(idx) ||
+        current[idx] !== source
+      )
+        return;
+      drag.visited.add(idx);
+      changed.push(idx);
+    };
+    const n = level.size;
+    const threshold =
+      drag.pointerType === 'touch'
+        ? TOUCH_DRAG_THRESHOLD_PX + (n >= 9 ? 2 : 0)
+        : DRAG_THRESHOLD_PX;
+    for (const { x, y } of drag.points) {
+      const hit = document.elementFromPoint(x, y);
+      const inside = hit && drag.grid.contains(hit);
+      if (!inside) drag.lastCell = null;
+      if (!drag.moved) {
+        if (Math.hypot(x - drag.startX, y - drag.startY) < threshold) continue;
+        drag.moved = true;
+        clearPendingTap();
+        visit(drag.startIdx);
+      }
+      if (!inside) continue;
+      const cell = hit.closest<HTMLElement>('[data-cell-index]');
+      if (!cell) continue;
+      const idx = Number(cell.dataset.cellIndex);
+      const from = drag.lastCell;
+      // Reconstruct only straight segments. A diagonal jump has no unique path.
+      if (from !== null && from !== idx) {
+        const step =
+          Math.floor(from / n) === Math.floor(idx / n)
+            ? 1
+            : from % n === idx % n
+              ? n
+              : 0;
+        if (step) {
+          const delta = Math.sign(idx - from) * step;
+          for (let i = from + delta; i !== idx; i += delta) visit(i);
+        }
+      }
+      visit(idx);
+      drag.lastCell = idx;
+    }
+    drag.points.length = 0;
+    if (drag.moved && !drag.grid.hasAttribute('data-swiping'))
+      drag.grid.dataset.swiping = 'true';
+    if (!changed.length) return;
+    if (!drag.historyBefore) {
+      drag.historyBefore = historyRef.current;
+      pushHistory(drag.snapshot);
+      onFirstInteraction?.();
+    }
+    const next = [...current];
+    for (const idx of changed) next[idx] = source === 1 ? 0 : 1;
+    boardRef.current = next;
+    setBoard(next);
+    if (onCellsChange)
+      onCellsChange(
+        changed.map((idx) => ({ idx, delayMs: 0 })),
+        drag.mode,
+        'swipe',
+      );
+    else for (const idx of changed) onCellChange?.(idx, drag.mode, 'swipe');
+    haptic(drag.mode);
+  };
+  const pointerMove = (event: PointerEvent) => {
     const drag = dragRef.current;
-    if (!drag || disabled) return;
-    const distance = Math.hypot(clientX - drag.startX, clientY - drag.startY),
-      touchThreshold =
-        level.size >= 9 ? TOUCH_DRAG_THRESHOLD_PX + 2 : TOUCH_DRAG_THRESHOLD_PX,
-      dragThreshold =
-        drag.pointerType === 'touch'
-          ? Math.max(DRAG_THRESHOLD_PX, touchThreshold)
-          : DRAG_THRESHOLD_PX;
-    if (!drag.moved && distance < dragThreshold) return;
-    if (!drag.moved) {
-      drag.moved = true;
-      clearPendingTap();
-      applyDragCell(drag.startIdx);
-    }
-    const element = document.elementFromPoint(
-        clientX,
-        clientY,
-      ) as HTMLElement | null,
-      cell = element?.closest<HTMLElement>('[data-cell-index]'),
-      rawIndex = cell?.dataset.cellIndex;
-    if (rawIndex !== undefined) applyDragCell(Number(rawIndex));
-  };
-  const flushPendingPointerMove = () => {
-    if (moveFrameRef.current !== null) {
-      cancelAnimationFrame(moveFrameRef.current);
-      moveFrameRef.current = null;
-    }
-    const pending = pendingMoveRef.current;
-    pendingMoveRef.current = null;
-    if (pending) processPointerMove(pending.x, pending.y);
-  };
-  const pointerMove = (clientX: number, clientY: number) => {
-    if (!dragRef.current || disabled) return;
-    pendingMoveRef.current = { x: clientX, y: clientY };
+    if (!drag || event.pointerId !== drag.pointerId || disabled) return;
+    drag.points.push({ x: event.clientX, y: event.clientY });
     if (moveFrameRef.current !== null) return;
     moveFrameRef.current = requestAnimationFrame(() => {
       moveFrameRef.current = null;
-      const pending = pendingMoveRef.current;
-      pendingMoveRef.current = null;
-      if (pending) processPointerMove(pending.x, pending.y);
+      flushStroke(drag);
     });
   };
-  const pointerEnd = () => {
-    flushPendingPointerMove();
+  const pointerEnd = (event?: PointerEvent) => {
     const drag = dragRef.current;
-    if (!drag) return;
+    if (!drag || (event && event.pointerId !== drag.pointerId)) return;
+    if (moveFrameRef.current !== null)
+      cancelAnimationFrame(moveFrameRef.current);
+    moveFrameRef.current = null;
+    // A busy browser can deliver a release without an intermediate move.
+    if (
+      event &&
+      (drag.moved ||
+        drag.points.length ||
+        event.clientX !== drag.startX ||
+        event.clientY !== drag.startY)
+    )
+      drag.points.push({ x: event.clientX, y: event.clientY });
+    flushStroke(drag);
+    endStroke();
     if (!drag.moved) handleTap(drag.startIdx, drag.pointerType);
-    dragRef.current = null;
   };
   const resetInteraction = () => {
     if (moveFrameRef.current !== null)
       cancelAnimationFrame(moveFrameRef.current);
     moveFrameRef.current = null;
-    pendingMoveRef.current = null;
     clearPendingTap();
-    dragRef.current = null;
+    endStroke();
     const final = smartFinalRef.current;
     clearSmartMarkTimers();
     if (final) {
@@ -394,22 +439,25 @@ export function useBoardGestures({
     );
     if (!finalBoard.some((value, idx) => value !== current[idx])) return;
     resetInteraction();
-    setHistory((history) => [...history.slice(-(HISTORY_LIMIT - 1)), current]);
+    pushHistory(current);
     onBoardInteraction?.();
     onFirstInteraction?.();
     animateSmartMarks(current, finalBoard, cats);
   };
-  const pointerCancel = () => {
+  const pointerCancel = (event: PointerEvent) => {
     const drag = dragRef.current;
-    if (drag?.historySaved) {
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    if (drag.historyBefore) {
       boardRef.current = drag.snapshot;
       setBoard(drag.snapshot);
-      setHistory((current) => current.slice(0, -1));
+      historyRef.current = drag.historyBefore;
+      setHistory(drag.historyBefore);
     }
     resetInteraction();
   };
   const finishMouseDragOnLeave = () => {
-    if (dragRef.current?.moved) pointerEnd();
+    if (dragRef.current?.pointerType === 'mouse' && dragRef.current.moved)
+      pointerEnd();
   };
   return {
     handleTap,

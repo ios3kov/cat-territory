@@ -2,11 +2,8 @@ import { lightAt, tileTurn, waveEnd } from './light';
 
 const turnStyles = [
   '--token-turn',
-  '--seam',
-  '--angle',
-  '--front-scale',
-  '--back-scale',
-  '--rise',
+  '--turn-front',
+  '--turn-back',
   '--shade',
   '--glint',
   '--lift',
@@ -26,6 +23,8 @@ export function createTurns(grid: HTMLElement, n: number) {
         sign: col % 2 ? 1 : -1,
         at: lightAt((col + 0.5) / n, (row + 0.5) / n),
         state: 'puzzle',
+        lastTurn: -1,
+        lastMotion: '',
       };
     },
   );
@@ -47,25 +46,39 @@ export function createTurns(grid: HTMLElement, n: number) {
         if (state === 'puzzle') delete cell.dataset.turn;
         else cell.dataset.turn = state;
         tile.state = state;
+        tile.lastTurn = -1;
+        tile.lastMotion = '';
       }
       if (typeof pose === 'string') continue;
       // Only the two moving faces project out of the board. Both pivot
       // about the same ridge, measured in the original cell coordinates.
       const style = cell.style;
-      style.setProperty('--seam', `${pose.seam * 100}%`);
-      style.setProperty('--angle', `${pose.turn * 90}deg`);
-      style.setProperty('--front-scale', String(pose.frontScale));
-      style.setProperty('--back-scale', String(pose.backScale));
-      style.setProperty('--rise', String(pose.height));
-      style.setProperty('--shade', String(pose.shade));
-      style.setProperty('--glint', String(pose.glint));
-      style.setProperty('--lift', String(pose.lift));
+      // The tile stays flat while its cat ducks. Both faces share a pivot.
+      if (tile.lastTurn !== pose.turn) {
+        tile.lastTurn = pose.turn;
+        const seam = `${pose.seam * 100}%`;
+        const angle = `${pose.turn * 90}deg`;
+        style.setProperty(
+          '--turn-front',
+          `translateX(${seam}) perspective(333.333cqw) rotateY(${angle}) scale(${pose.frontScale}, ${pose.height})`,
+        );
+        style.setProperty(
+          '--turn-back',
+          `translateX(calc(${seam} - 100%)) perspective(333.333cqw) rotateY(calc(${angle} - 90deg)) scale(${pose.backScale}, ${pose.height})`,
+        );
+        style.setProperty('--shade', String(pose.shade));
+        style.setProperty('--glint', String(pose.glint));
+        style.setProperty('--lift', String(pose.lift));
+      }
       // The kitten ducks into its own cell without fading. The stitch
       // folds to the right edge of its tile (each stitch is 45% wide).
       const motion = cat
         ? `translateY(${pose.headY - 1}%) rotate(${pose.headTilt * sign}deg) scale(${pose.headScale})`
         : `translateX(${(50 / 0.45) * pose.seam}%) scaleX(${1 - pose.seam})`;
-      cell.style.setProperty('--token-turn', motion);
+      if (motion !== tile.lastMotion) {
+        style.setProperty('--token-turn', motion);
+        tile.lastMotion = motion;
+      }
     }
   }
   return { sync, clear: () => sync(0, false) };

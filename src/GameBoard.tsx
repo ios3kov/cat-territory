@@ -35,15 +35,10 @@ type Props = {
   preview?: boolean;
   onToggleCat: (idx: number) => void;
   onKeyboardMark: (idx: number) => void;
-  onPointerDown: (
-    idx: number,
-    x: number,
-    y: number,
-    pointerType?: string,
-  ) => void;
-  onPointerMove: (x: number, y: number) => void;
-  onPointerEnd: () => void;
-  onPointerCancel: () => void;
+  onPointerDown: (idx: number, event: PointerEvent, grid: HTMLElement) => void;
+  onPointerMove: (event: PointerEvent) => void;
+  onPointerEnd: (event: PointerEvent) => void;
+  onPointerCancel: (event: PointerEvent) => void;
   onMouseLeave: () => void;
 };
 type CellStyle = CSSProperties & {
@@ -230,13 +225,7 @@ function MarkX({
 
 type CellProps = Pick<
   Props,
-  | 'onPointerDown'
-  | 'onPointerEnd'
-  | 'onPointerCancel'
-  | 'onToggleCat'
-  | 'onKeyboardMark'
-  | 'coachLabel'
-  | 'preview'
+  'onPointerDown' | 'onToggleCat' | 'onKeyboardMark' | 'coachLabel' | 'preview'
 > & {
   idx: number;
   size: number;
@@ -283,8 +272,6 @@ const BoardCell = memo(function BoardCell({
   coachLabel,
   preview,
   onPointerDown,
-  onPointerEnd,
-  onPointerCancel,
   onToggleCat,
   onKeyboardMark,
 }: CellProps) {
@@ -383,15 +370,15 @@ const BoardCell = memo(function BoardCell({
       onPointerDown={(e) => {
         if (e.pointerType === 'mouse' && e.button !== 0) return;
         if (starter) return;
-        onPointerDown(idx, e.clientX, e.clientY, e.pointerType);
+        const grid = e.currentTarget.closest<HTMLElement>('[role="grid"]');
+        if (!grid) return;
+        onPointerDown(idx, e.nativeEvent, grid);
         try {
           e.currentTarget.setPointerCapture(e.pointerId);
         } catch {
           /* Pointer capture may be unavailable after a cancelled pointer event. */
         }
       }}
-      onPointerUp={onPointerEnd}
-      onPointerCancel={onPointerCancel}
       onContextMenu={(e) => {
         e.preventDefault();
         if (!starter) onToggleCat(idx);
@@ -596,9 +583,10 @@ function GameBoardView({
         onFocusCapture={() => setAssembling(false)}
         onPointerDownCapture={() => setAssembling(false)}
         onKeyDownCapture={() => setAssembling(false)}
-        onPointerMove={(e) => onPointerMove(e.clientX, e.clientY)}
-        onPointerUp={onPointerEnd}
-        onPointerCancel={onPointerCancel}
+        onPointerMove={(e) => onPointerMove(e.nativeEvent)}
+        onPointerUp={(e) => onPointerEnd(e.nativeEvent)}
+        onPointerCancel={(e) => onPointerCancel(e.nativeEvent)}
+        onLostPointerCapture={(e) => onPointerCancel(e.nativeEvent)}
         onPointerLeave={(e) => {
           if (e.pointerType === 'mouse') onMouseLeave();
         }}
@@ -633,8 +621,6 @@ function GameBoardView({
                   coachLabel={coachCell === idx ? coachLabel : undefined}
                   preview={preview}
                   onPointerDown={onPointerDown}
-                  onPointerEnd={onPointerEnd}
-                  onPointerCancel={onPointerCancel}
                   onToggleCat={onToggleCat}
                   onKeyboardMark={onKeyboardMark}
                 />
@@ -670,12 +656,11 @@ export function GameBoard(props: Props) {
     () => ({
       onToggleCat: (i: number) => latest.current.onToggleCat(i),
       onKeyboardMark: (i: number) => latest.current.onKeyboardMark(i),
-      onPointerDown: (i: number, x: number, y: number, t?: string) =>
-        latest.current.onPointerDown(i, x, y, t),
-      onPointerMove: (x: number, y: number) =>
-        latest.current.onPointerMove(x, y),
-      onPointerEnd: () => latest.current.onPointerEnd(),
-      onPointerCancel: () => latest.current.onPointerCancel(),
+      onPointerDown: (i: number, e: PointerEvent, grid: HTMLElement) =>
+        latest.current.onPointerDown(i, e, grid),
+      onPointerMove: (e: PointerEvent) => latest.current.onPointerMove(e),
+      onPointerEnd: (e: PointerEvent) => latest.current.onPointerEnd(e),
+      onPointerCancel: (e: PointerEvent) => latest.current.onPointerCancel(e),
       onMouseLeave: () => latest.current.onMouseLeave(),
     }),
     [],

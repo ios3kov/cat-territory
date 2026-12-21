@@ -211,6 +211,7 @@ export function useGameController(autoMarksEnabled: boolean) {
     );
   };
   const gestures = useBoardGestures({
+    history,
     autoMarksEnabled,
     board,
     level,
@@ -250,8 +251,11 @@ export function useGameController(autoMarksEnabled: boolean) {
         cells.map(({ idx }) => idx),
         kind,
         260,
-        new Map(cells.map(({ idx, delayMs }) => [idx, delayMs])),
+        source === 'auto'
+          ? new Map(cells.map(({ idx, delayMs }) => [idx, delayMs]))
+          : undefined,
       );
+      if (source === 'swipe') playSound(mode === 'erase' ? 'erase' : 'mark');
     },
     onCatRemoved: () => {
       playSound('catRemove');

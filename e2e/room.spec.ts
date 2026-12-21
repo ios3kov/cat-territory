@@ -117,6 +117,7 @@ test('room textures retain phone pixel density within the canvas budget', () => 
 
 test('scrubbing keeps the same tiles and only animates cells in the wave', () => {
   for (const n of [5, 6, 7, 8, 9, 10]) {
+    let writes = 0;
     const cells = Array.from({ length: n * n }, (_, i) => {
       const style = new Map([
         ['--hue', 'region' + (i % n)],
@@ -126,7 +127,10 @@ test('scrubbing keeps the same tiles and only animates cells in the wave', () =>
         dataset: {} as Record<string, string>,
         querySelector: () => i % (n + 1) === 0,
         style: {
-          setProperty: (k: string, v: string) => style.set(k, v),
+          setProperty: (k: string, v: string) => {
+            writes++;
+            style.set(k, v);
+          },
           removeProperty: (k: string) => style.delete(k),
         },
         values: style,
@@ -144,17 +148,32 @@ test('scrubbing keeps the same tiles and only animates cells in the wave', () =>
     expect(
       cells.filter((cell) => cell.dataset.turn).length,
     ).toBeLessThanOrEqual(1);
+    writes = 0;
     turns.sync(0.33, false);
     const middle = snapshot();
+    const moving = cells.filter((c) => c.dataset.turn === 'moving');
+    expect(writes).toBeLessThanOrEqual(moving.length * 6);
+    for (const cell of moving) {
+      expect(cell.values.get('--turn-front')).toContain(
+        'perspective(333.333cqw)',
+      );
+      expect(cell.values.get('--turn-back')).toContain(
+        'perspective(333.333cqw)',
+      );
+    }
+    writes = 0;
+    turns.sync(0.33, false);
+    expect(writes).toBe(0);
     const states = new Set(cells.map((c) => c.dataset.turn));
     expect(states).toEqual(new Set([undefined, 'floor', 'moving']));
     for (const cell of cells) {
       for (const key of [
         '--token-turn',
-        '--seam',
+        '--turn-front',
+        '--turn-back',
         '--shade',
         '--glint',
-        '--rise',
+        '--lift',
       ])
         expect(cell.values.has(key)).toBe(cell.dataset.turn === 'moving');
     }
