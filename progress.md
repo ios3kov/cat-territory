@@ -482,3 +482,21 @@ The memory test checks release of scratch surfaces. It does not measure device R
 
 Targeted regression runs passed 50 mobile Chromium and 37 WebKit cases. WebKit skipped the Chromium-only touch injection.
 All 100 tile boxes and computed transforms matched at five positions, including reverse travel, in both browser engines.
+
+## 2026-12-21 – Resume, launcher icons and drag reliability
+
+- On a normal suspension the game saves, unmounts and releases the lock. Only a real conflict shows the tab transfer prompt.
+- A finished room supplies a temporary inert copy of its view, including its canvas pixels. It never writes game state.
+- On return the game reads storage under a new lock. A mismatched room, lock error or takeover discards the copy. A two-second bound protects against failed artwork.
+- The launcher uses opaque Where Cats Nap PNGs. A separate centered variant protects the face during Android masking. Start URL, scope and storage keys are unchanged.
+- A fast release uses its final coordinates. When a reversal returns to the visible pose, discard the outdated worker result. A new buffer still draws a repeated time.
+
+### Measurements and checks
+
+Two alternating runs, eight drags per build, compared early worker dispatch to e06bca1. The probe sampled handle and room progress with a 6× Chromium renderer slowdown. Mean time from delivered moves to the corresponding visible thresholds increased from 135 to 156 ms. Median time fell from 137 to 121 ms. The candidate did not consistently help, so the earlier dispatch was removed. Normal input stays on the animation frame clock.
+
+Level 66 Amber Passage ran through three background cycles in each browser engine at 430×932, DPR 3. The restored board matched in Chromium and stayed within two channel units in WebKit. A second tab then advanced to 67 and the first tab picked up 67 after transfer. These were automated browser tests without a physical device.
+
+The 100 tile boxes and transforms matched at five poses in both engines. Six launcher and offline scenarios passed. Sixteen frame lifecycle probes covered recoveries and a reversal followed by the same target.
+
+The initial mobile run passed 79 tests. WebKit passed 65, skipped a Chromium-specific case and missed a mock clock deadline before input. An isolated WebKit run passed all 17 selected checks, including that case, after reverting early dispatch. Three focused Chromium cases passed on the final build.

@@ -332,3 +332,22 @@
     transform: translateY(0);
   }
 }
+
+/* Keep the real board measurable until its restored canvas is ready. */
+.resume-view:empty {
+  display: none;
+}
+.resume-view:not(:empty) + .app-shell {
+  visibility: hidden;
+}
+.resume-view {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+.resume-view *,
+.resume-view *::before,
+.resume-view *::after {
+  animation: none !important;
+  transition: none !important;
+}

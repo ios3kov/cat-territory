@@ -1,4 +1,11 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import { captureRoom, resumeRoom } from './room/resume';
 import { flushSync } from 'react-dom';
 import { LoadingTerritory } from './LoadingTerritory';
 import { storageSet } from './storage';
@@ -6,7 +13,7 @@ import { BEFORE_GAME_RELEASE_EVENT, setGameOwnership } from './gameOwnership';
 
 const LOCK = 'cat-territory-active-game-v1';
 const SIGNAL = 'cat-territory-tab-transfer-v1';
-type State = 'checking' | 'active' | 'waiting' | 'unavailable';
+type State = 'checking' | 'active' | 'suspended' | 'waiting' | 'unavailable';
 type Signal = {
   type: 'request' | 'released' | 'acquired';
   target: string;
@@ -19,6 +26,11 @@ const messageId = () =>
 // cleanup saves. Storage messages only request a transfer; they grant no lease.
 export function GameOwnership({ children }: { children: ReactNode }) {
   const [state, setState] = useState<State>('checking');
+  const preview = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (state !== 'suspended')
+      return resumeRoom(preview.current, state === 'active');
+  }, [state]);
   const action = useRef<() => void>(() => undefined);
   useEffect(() => {
     let cancelled = false;
@@ -132,7 +144,8 @@ export function GameOwnership({ children }: { children: ReactNode }) {
       setGameOwnership(false);
       // Unmount synchronously: the old controller and persistence effects must
       // finish before another tab can read or write the shared game.
-      flushSync(() => setState('waiting'));
+      if (!request) captureRoom(preview.current);
+      flushSync(() => setState(request ? 'waiting' : 'suspended'));
       unlock();
       await held;
       if (!cancelled && request)
@@ -235,7 +248,13 @@ export function GameOwnership({ children }: { children: ReactNode }) {
       queueMicrotask(() => unlock?.());
     };
   }, []);
-  if (state === 'active') return children;
+  if (state === 'active' || state === 'suspended')
+    return (
+      <>
+        <div ref={preview} className="resume-view" inert aria-hidden="true" />
+        {state === 'active' && children}
+      </>
+    );
   if (state === 'checking') return <LoadingTerritory />;
   return (
     <main className="overlay">

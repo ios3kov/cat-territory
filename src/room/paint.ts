@@ -581,7 +581,8 @@ export function createPainter(
     drawKitten.dispose();
   }
   function paint(time: number) {
-    if (time === previousTime) return;
+    // A worker transfer clears the buffer even if its last reply was dropped.
+    if (!freshBuffer && time === previousTime) return;
     if (time < previousTime && settled) dropBackdrop();
     previousTime = time;
     g.resetTransform();

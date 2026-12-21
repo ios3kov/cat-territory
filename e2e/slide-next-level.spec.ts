@@ -223,6 +223,97 @@ nativeTest(
   },
 );
 
+nativeTest(
+  'a finished room stays furnished across two home screen round trips',
+  async ({ page }) => {
+    const cells = await start(page, 0, true, true);
+    await page.locator(`[data-cell-index="${cells.at(-1)!}"]`).press('c');
+    await rollYarn(page);
+    const next = page.getByRole('button', { name: 'Next level', exact: true });
+    await expect(next).toBeVisible({ timeout: 8000 });
+    const summary = page.locator('.completion-summary');
+    const score = await summary.getAttribute('aria-label');
+    const lockHeld = () =>
+      page.evaluate(async () =>
+        (await navigator.locks.query()).held?.some(
+          (lock) => lock.name === 'cat-territory-active-game-v1',
+        ),
+      );
+    for (let cycle = 0; cycle < 2; cycle++) {
+      await page.evaluate(() => {
+        Object.defineProperty(document, 'visibilityState', {
+          configurable: true,
+          value: 'hidden',
+        });
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+      await expect.poll(lockHeld).toBe(false);
+      await expect(page.getByText('Game paused', { exact: true })).toHaveCount(
+        0,
+      );
+      const frozen = page.locator('.room-reveal[data-arrivals="resting"]');
+      await expect(frozen).toBeVisible();
+      expect(
+        await frozen.evaluate((room: HTMLCanvasElement) => {
+          const next = document.querySelector('.room-next');
+          if (next && !next.closest('[inert], :disabled')) return false;
+          // A cloned canvas can have the right dimensions but no pixels.
+          const probe = document.createElement('canvas');
+          probe.width = probe.height = 16;
+          const ctx = probe.getContext('2d')!;
+          ctx.drawImage(room, 0, 0, 16, 16);
+          return ctx.getImageData(0, 0, 16, 16).data.some((v) => v > 0);
+        }),
+      ).toBe(true);
+      const result = await page.evaluate(async () => {
+        Object.defineProperty(document, 'visibilityState', {
+          configurable: true,
+          value: 'visible',
+        });
+        document.dispatchEvent(new Event('visibilitychange'));
+        // Watch every rendered frame until the interactive room takes over.
+        const deadline = performance.now() + 8000;
+        while (performance.now() < deadline) {
+          await new Promise<number>((resolve) =>
+            requestAnimationFrame(resolve),
+          );
+          if (
+            document.querySelector('.overlay h1')?.textContent === 'Game paused'
+          )
+            return 'false tab conflict';
+          const rooms = document.querySelectorAll<HTMLCanvasElement>(
+            '.room-reveal[data-arrivals="resting"]',
+          );
+          const visible = [...rooms].filter((room) => {
+            const style = getComputedStyle(room);
+            return (
+              room.width &&
+              room.height &&
+              room.getClientRects().length &&
+              style.visibility === 'visible' &&
+              style.opacity === '1'
+            );
+          });
+          if (!visible.length) return 'missing room';
+          if (
+            visible.some((room) => !room.closest('[inert]')) &&
+            document.querySelector('.room-next:enabled')
+          )
+            return 'ready';
+        }
+        return 'timed out';
+      });
+      expect(result).toBe('ready');
+      await expect.poll(lockHeld).toBe(true);
+      await expect(page.getByRole('grid')).toHaveAccessibleName(
+        /^Puzzle level 1,/,
+      );
+      await expect(summary).toHaveAttribute('aria-label', score!);
+      await expect(next).toBeEnabled();
+    }
+  },
+);
+
 // The touch fixture installs a simulated frame clock for paired taps. Keep
 // this entire keyboard path on the browser clock, including the winning key.
 nativeTest(
@@ -377,6 +468,56 @@ test('a late room catches up to the held slider on the original tiles', async ({
     resume();
   }
 });
+
+nativeTest(
+  'a fast release uses the final pointer position when the last move is missing',
+  async ({ page }) => {
+    const cells = await start(page, 0, true, true);
+    await page.locator(`[data-cell-index="${cells.at(-1)!}"]`).press('c');
+    const room = page.locator('.room-reveal');
+    await expect(room).toHaveAttribute('data-progress', '0');
+    await rollYarn(page, 0.09, false);
+    await expect(room).toHaveAttribute('data-progress', '9');
+
+    const handle = slider(page);
+    const bounds = (await track(page).boundingBox())!;
+    const thumb = (await handle.boundingBox())!;
+    await handle.evaluate((el) => {
+      window.addEventListener(
+        'pointermove',
+        (e) => e.stopImmediatePropagation(),
+        {
+          capture: true,
+          once: true,
+        },
+      );
+      // Sample after React handles pointerup, before the settling animation.
+      window.addEventListener(
+        'pointerup',
+        () =>
+          el.setAttribute('data-at-release', el.getAttribute('data-progress')!),
+        { once: true },
+      );
+    });
+    await page.mouse.move(
+      bounds.x + thumb.width / 2 + (bounds.width - thumb.width) * 0.91,
+      thumb.y + thumb.height / 2,
+    );
+    await expect(handle).toHaveAttribute('data-progress', '9');
+    await page.mouse.up();
+    await expect(handle).toHaveAttribute('data-at-release', '91');
+    await expect(room).toHaveAttribute('data-arrivals', 'resting', {
+      timeout: 8000,
+    });
+    await expect(track(page)).toHaveAttribute('data-state', 'resting');
+    await expect(page.getByRole('grid')).toHaveAccessibleName(
+      /^Puzzle level 1,/,
+    );
+    await expect(
+      page.getByRole('button', { name: 'Next level' }),
+    ).toBeVisible();
+  },
+);
 
 test('completed drag holds at the endpoint before the dock morphs back', async ({
   page,

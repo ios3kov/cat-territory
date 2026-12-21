@@ -360,10 +360,10 @@ export function NextLevelSlide({
   const pointerUp = (event: PointerEvent<HTMLDivElement>) => {
     const current = drag.current;
     if (!current || current.id !== event.pointerId) return;
-    const completed =
-      (event.clientX - current.x) / current.travel >= THRESHOLD &&
-      Math.abs(event.clientY - current.y) <= 80;
-    if (completed) {
+    const progress = clamp((event.clientX - current.x) / current.travel);
+    if (progress >= THRESHOLD && Math.abs(event.clientY - current.y) <= 80) {
+      // A browser may coalesce the last move into the release.
+      if (progress !== progressRef.current) setScrubProgress(progress);
       releaseDragCapture();
       void reveal();
     } else cancelDrag(true);

@@ -130,6 +130,15 @@ export function roomFrames(
         return;
       }
       window.clearTimeout(timer);
+      // A quick reversal can return to the visible pose while the worker
+      // is painting. Keep that pose instead of flashing an obsolete one.
+      if (queued && queued.time === displayed && frame.time <= firstPeek) {
+        data.close();
+        const latest = queued;
+        active = queued = undefined;
+        latest.present();
+        return;
+      }
       // The arrival clock requests a new pose every animation frame.
       // Hold one early result until that tick so two replies cannot paint
       // over each other between refreshes. Never delay the slider, a late
