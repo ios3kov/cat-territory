@@ -232,7 +232,13 @@
 
 /* The actual cell and its hit area stay in the original grid. Project just
    the moving faces. Their perspective distance is 1 / 0.3 cell widths. */
+/* Keep the perspective reference stable across the wave. Recreating it
+   on every face change forces the grid to repeat size containment work. */
+.game-card .board-wrap:has(> .room-reveal) .cell {
+  container-type: inline-size;
+}
 .game-card .cell[data-turn='moving'] {
+  /* Preserve projection on browsers missing the parent selector above. */
   container-type: inline-size;
   isolation: isolate;
   z-index: 2;
@@ -325,4 +331,23 @@
     opacity: 1;
     transform: translateY(0);
   }
+}
+
+/* Keep the real board measurable until its restored canvas is ready. */
+.resume-view:empty {
+  display: none;
+}
+.resume-view:not(:empty) + .app-shell {
+  visibility: hidden;
+}
+.resume-view {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+.resume-view *,
+.resume-view *::before,
+.resume-view *::after {
+  animation: none !important;
+  transition: none !important;
 }

@@ -275,7 +275,11 @@ function drawKitten(g: Ctx, c: Jump, m: Motion, heads: Source) {
 
 export function kitten(heads: Source, shadow: Source) {
   let frame: Surface | undefined;
-  return (g: Ctx, c: Jump, time: number, step: number) => {
+  function dispose() {
+    if (frame) frame.width = 0;
+    frame = undefined;
+  }
+  function draw(g: Ctx, c: Jump, time: number, step: number) {
     const m = jumpAt(c, time);
     if (!m) return;
     const { x, y, z, scale, turn, opacity } = m;
@@ -324,9 +328,7 @@ export function kitten(heads: Source, shadow: Source) {
     g.restore();
     // WebKit samples a reused source differently when several final poses
     // land in one frame on reload. Retire its pixels once the tail stops.
-    if (m.tail === 1) {
-      frame.width = 0;
-      frame = undefined;
-    }
-  };
+    if (m.tail === 1) dispose();
+  }
+  return Object.assign(draw, { dispose });
 }

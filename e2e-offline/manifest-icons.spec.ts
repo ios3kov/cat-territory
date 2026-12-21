@@ -11,11 +11,43 @@ test('every exact manifest icon URL loads offline without warming the HTTP cache
   const manifest = JSON.parse(
     await readFile(resolve('dist/manifest.webmanifest'), 'utf8'),
   );
-  const icons: string[] = manifest.icons.map(
-    (icon: { src: string }) => icon.src,
-  );
-  expect(icons).toContain('./icon-180.png?v=2');
+  const variants = [
+    { src: './nap-180.png?v=3', size: 180, purpose: 'any' },
+    { src: './nap-192.png', size: 192, purpose: 'any' },
+    { src: './nap-512.png', size: 512, purpose: 'any' },
+    { src: './nap-maskable-512.png', size: 512, purpose: 'maskable' },
+  ];
+  expect(manifest).toMatchObject({
+    name: 'Where Cats Nap',
+    short_name: 'Where Cats Nap',
+    start_url: './',
+    scope: './',
+    display: 'standalone',
+    icons: variants.map(({ src, size, purpose }) => ({
+      src,
+      purpose,
+      type: 'image/png',
+      sizes: `${size}x${size}`,
+    })),
+  });
   await page.goto(site.url);
+  await expect(page).toHaveTitle(manifest.name);
+  await expect(
+    page.locator('meta[name="apple-mobile-web-app-title"]'),
+  ).toHaveAttribute('content', manifest.name);
+  await expect(page.locator('link[rel="manifest"]')).toHaveAttribute(
+    'href',
+    './manifest.webmanifest',
+  );
+  const touch = page.locator('link[rel="apple-touch-icon"]');
+  await expect(touch).toHaveAttribute('href', variants[0].src);
+  await expect(touch).toHaveAttribute('sizes', '180x180');
+  await expect(page.locator('link[rel="icon"]')).toHaveAttribute(
+    'href',
+    './nap-48.png',
+  );
+  const expected = [...variants, { src: './nap-48.png', size: 48 }];
+  const icons = expected.map(({ src }) => src);
   await expect(page.getByRole('grid')).toBeVisible();
   await ready(page);
   const cached = await page.evaluate(async (version) => {
@@ -55,19 +87,13 @@ test('every exact manifest icon URL loads offline without warming the HTTP cache
       ),
     );
   }, icons);
-  expect(images.find((image) => image.src === './icon-180.png?v=2')).toEqual({
-    src: './icon-180.png?v=2',
-    width: 180,
-    height: 180,
-  });
-  for (const image of images) {
-    expect(image.width).toBeGreaterThan(0);
-    expect(image.height).toBeGreaterThan(0);
-  }
+  expect(images).toEqual(
+    expected.map(({ src, size }) => ({ src, width: size, height: size })),
+  );
   expect(
     await page.evaluate(async () => {
       try {
-        await fetch('./icon-180.png?v=unlisted');
+        await fetch('./nap-180.png?v=unlisted');
         return true;
       } catch {
         return false;

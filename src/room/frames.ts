@@ -1,4 +1,4 @@
-import { duration } from './jumps';
+import { duration, firstPeek } from './jumps';
 import type { RoomSetup } from './roomWorker';
 import type { createPainter } from './paint';
 
@@ -25,6 +25,7 @@ export function roomFrames(
   let local: ReturnType<typeof createPainter> | undefined;
   let active: Frame | undefined;
   let queued: Frame | undefined;
+  let staged: ImageBitmap | undefined;
   let ready = false;
   let timer: number | undefined;
   let displayed = 0;
@@ -36,7 +37,10 @@ export function roomFrames(
     worker = undefined;
     for (const bitmap of pendingInputs) bitmap.close();
     pendingInputs.length = 0;
+    staged?.close();
+    staged = undefined;
     active = queued = undefined;
+    local?.dispose();
     local = undefined;
   }
 
@@ -83,6 +87,32 @@ export function roomFrames(
     send();
   }
 
+  function display(data: ImageBitmap, frame: Frame) {
+    try {
+      ctx.resetTransform();
+      // The bitmap covers the entire field, including the transparent
+      // pixels revealed by winding back. Replace it in a single draw.
+      ctx.globalCompositeOperation = 'copy';
+      try {
+        ctx.drawImage(data, 0, 0);
+      } finally {
+        ctx.globalCompositeOperation = 'source-over';
+      }
+    } catch {
+      recover();
+      return;
+    } finally {
+      data.close();
+    }
+    active = undefined;
+    publish(frame);
+    if (queued) {
+      const next = queued;
+      queued = undefined;
+      begin(next);
+    }
+  }
+
   async function prepare() {
     const instance = new Worker(new URL('./roomWorker.ts', import.meta.url), {
       type: 'module',
@@ -100,29 +130,24 @@ export function roomFrames(
         return;
       }
       window.clearTimeout(timer);
-      try {
-        ctx.resetTransform();
-        // The bitmap covers the entire field, including the transparent
-        // pixels revealed by winding back. Replace it in a single draw.
-        ctx.globalCompositeOperation = 'copy';
-        try {
-          ctx.drawImage(data, 0, 0);
-        } finally {
-          ctx.globalCompositeOperation = 'source-over';
-        }
-      } catch {
-        recover();
-        return;
-      } finally {
+      // A quick reversal can return to the visible pose while the worker
+      // is painting. Keep that pose instead of flashing an obsolete one.
+      if (queued && queued.time === displayed && frame.time <= firstPeek) {
         data.close();
+        const latest = queued;
+        active = queued = undefined;
+        latest.present();
+        return;
       }
-      active = undefined;
-      publish(frame);
-      if (queued) {
-        const next = queued;
-        queued = undefined;
-        begin(next);
+      // The arrival clock requests a new pose every animation frame.
+      // Hold one early result until that tick so two replies cannot paint
+      // over each other between refreshes. Never delay the slider, a late
+      // frame, or the final pose (which has no following tick).
+      if (!queued && frame.time > firstPeek && frame.time < duration) {
+        staged = data;
+        return;
       }
+      display(data, frame);
     };
     // The two decodes can settle independently, even after timeout or resize.
     async function decode(image: HTMLImageElement) {
@@ -157,6 +182,11 @@ export function roomFrames(
     // for the same time can reuse the bitmap already on its way.
     draw(time: number, present: () => void) {
       if (disposed) return;
+      if (staged && active) {
+        const bitmap = staged;
+        staged = undefined;
+        display(bitmap, active);
+      }
       const frame = { time, present };
       if (!active) begin(frame);
       else if (active.time === time) {

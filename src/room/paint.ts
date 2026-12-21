@@ -1,6 +1,6 @@
 import { artWidth, atlas, sofaBands, type Item } from './atlas';
 import { planRoom, isTable, artSize } from './plan';
-import { activity, afternoon, sunlightStart } from './details';
+import { activity, afternoon, drawAfternoon, sunlightStart } from './details';
 import { kitten } from './kitten';
 import { planJumps, furnishedAt, duration, settledAt } from './jumps';
 import { decorate, type Accent } from './accents';
@@ -392,7 +392,7 @@ export function createPainter(
   const px = g.canvas.width;
   const ratio = px / field;
   const light = roomLight(n);
-  let windowLight: ReturnType<typeof afternoon> | undefined;
+  let windowLight: Surface | undefined;
   const parts = planRoom(n, index, board);
   // A piece opens only once the wave has reached its footprint.
   // Reserve a separate beat for the table on the laid rug.
@@ -558,43 +558,65 @@ export function createPainter(
     for (const p of pieces) if (p.kind !== 'rug') drawPiece(ctx, p, ms);
     if (ms / span > sunlightStart) {
       windowLight ??= afternoon(index, px);
-      windowLight(ctx, ms / span);
+      drawAfternoon(ctx, windowLight, ms / span);
     }
   }
-  // Draw the settled backdrop once, without reading back the display canvas.
-  // Use the same compositing path for the last animation frame and reloads.
+  // Only these two full-size surfaces belong to this painter. Never resize
+  // the display or a texture shared by other rooms.
   let furnished: Surface | undefined;
   let settled = 0;
   let previousTime = -1;
-  return (time: number) => {
-    if (time === previousTime) return;
-    if (time < previousTime && settled) {
-      settled = 0;
-      furnished = undefined;
-    }
+  function dropLight() {
+    if (windowLight) windowLight.width = 0;
+    windowLight = undefined;
+  }
+  function dropBackdrop() {
+    if (furnished) furnished.width = 0;
+    furnished = undefined;
+    settled = 0;
+  }
+  function dispose() {
+    dropLight();
+    dropBackdrop();
+    drawKitten.dispose();
+  }
+  function paint(time: number) {
+    // A worker transfer clears the buffer even if its last reply was dropped.
+    if (!freshBuffer && time === previousTime) return;
+    if (time < previousTime && settled) dropBackdrop();
     previousTime = time;
     g.resetTransform();
-    if (!freshBuffer) g.clearRect(0, 0, px, px);
-    if (time <= 0) return;
     if (time < furnishedAt) {
-      drawRoom(g, (time / furnishedAt) * span);
+      if (!freshBuffer) g.clearRect(0, 0, px, px);
+      if (time > 0) drawRoom(g, (time / furnishedAt) * span);
+      else dispose();
       return;
     }
+    // WebKit samples the room differently when painted straight to the
+    // display. Use the same backdrop for replay, reload and reduced motion.
     furnished ??= surface(px, px, (ctx) => {
       ctx.imageSmoothingQuality = 'high';
       drawRoom(ctx, span);
     });
-    if (time > furnishedAt) windowLight = undefined;
+    if (time > furnishedAt) dropLight();
     // Fold only the settled prefix into the backdrop, preserving overlap order.
     while (settled < cats.length && time >= settledAt(cats[settled].jump)) {
       drawCat(furnished.getContext('2d')!, cats[settled], time);
       settled++;
     }
-    g.drawImage(furnished, 0, 0);
-    if (time >= duration) furnished = undefined;
+    // A local display still holds the previous pose. Replace all pixels,
+    // including transparent ones, without clearing the field a second time.
+    if (!freshBuffer) g.globalCompositeOperation = 'copy';
+    try {
+      g.drawImage(furnished, 0, 0);
+    } finally {
+      if (!freshBuffer) g.globalCompositeOperation = 'source-over';
+    }
     for (let i = settled; i < cats.length; i++) {
       if (time <= cats[i].jump.peek) break;
       drawCat(g, cats[i], time);
     }
-  };
+    if (time >= duration) dropBackdrop();
+  }
+  return Object.assign(paint, { dispose });
 }

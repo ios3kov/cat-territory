@@ -48,7 +48,7 @@ const paths = JSON.parse(cacheList ?? 'null');
 if (!Array.isArray(paths) || !paths.includes('./index.html'))
   throw new Error('Missing offline manifest or game entry');
 const allowed =
-  /^\.\/(?:assets\/[\w.-]+\.(?:avif|css|js|png|svg|webp|woff2)|assets\/audio-warmup-[\w-]+\.wav|index\.html|manifest\.webmanifest|attic-fonts\.txt|icon(?:-180)?\.(?:svg|png)(?:\?v=\d+)?)$/;
+  /^\.\/(?:assets\/[\w.-]+\.(?:avif|css|js|png|svg|webp|woff2)|assets\/audio-warmup-[\w-]+\.wav|index\.html|manifest\.webmanifest|attic-fonts\.txt|nap-(?:48|180|192|512|maskable-512)\.png|nap-180\.png\?v=3)$/;
 for (const path of paths)
   if (typeof path !== 'string' || !allowed.test(path))
     throw new Error('Unexpected file in the offline game manifest');

@@ -83,7 +83,9 @@ test('first visit supports offline reload and unopened screens', async ({
           image.onload = () =>
             resolve([image.naturalWidth, image.naturalHeight]);
           image.onerror = reject;
-          image.src = './icon-180.png?v=2';
+          image.src = document.querySelector<HTMLLinkElement>(
+            'link[rel="apple-touch-icon"]',
+          )!.href;
         }),
     ),
   ).toEqual([180, 180]);

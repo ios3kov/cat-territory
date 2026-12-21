@@ -64,7 +64,7 @@ export function createTurns(grid: HTMLElement, n: number) {
         );
         style.setProperty(
           '--turn-back',
-          `translateX(calc(${seam} - 100%)) perspective(333.333cqw) rotateY(calc(${angle} - 90deg)) scale(${pose.backScale}, ${pose.height})`,
+          `translateX(${pose.seam * 100 - 100}%) perspective(333.333cqw) rotateY(${pose.turn * 90 - 90}deg) scale(${pose.backScale}, ${pose.height})`,
         );
         style.setProperty('--shade', String(pose.shade));
         style.setProperty('--glint', String(pose.glint));
