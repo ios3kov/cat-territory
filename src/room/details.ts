@@ -74,6 +74,7 @@ export function activity(
 
 // Soft oblique window light ties the new pieces to the existing floor.
 // Match the display buffer so the full window light never needs resampling.
+export const sunlightStart = 0.47;
 export function afternoon(index: number, width: number) {
   const sun = surface(width, width, (g) => {
     const offset = (((index * 7) % 9) - 4) * 0.023;
@@ -113,9 +114,8 @@ export function afternoon(index: number, width: number) {
     g.fillRect(0, 0, width, width);
   });
   return (g: Ctx, t: number) => {
-    if (t < 0.47) return;
     g.save();
-    g.globalAlpha = 0.72 * ease((t - 0.47) / 0.5);
+    g.globalAlpha = 0.72 * ease((t - sunlightStart) / 0.5);
     g.resetTransform();
     g.drawImage(sun, 0, 0);
     g.restore();

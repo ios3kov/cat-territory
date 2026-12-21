@@ -26,6 +26,7 @@ type Props = {
   hintTarget?: number;
   hintExcluded?: number[];
   cellFeedback?: CellFeedbackMap;
+  previewCell?: number | null;
   coachCell?: number;
   coachLabel?: string;
   celebrateCats?: boolean;
@@ -235,6 +236,7 @@ type CellProps = Pick<
   coat: number;
   starter: boolean;
   feedback?: CellFeedbackMap[number];
+  pendingTap: boolean;
   order?: number;
   personality: number;
   excluded: boolean;
@@ -258,6 +260,7 @@ const BoardCell = memo(function BoardCell({
   coat,
   starter,
   feedback,
+  pendingTap,
   order,
   personality,
   excluded,
@@ -297,6 +300,14 @@ const BoardCell = memo(function BoardCell({
           {excluded ? <MarkX hint /> : value === 0 ? <Cat /> : <Eraser />}
         </span>
       )}
+      {pendingTap && value === 0 && (
+        <img
+          className="tap-preview"
+          alt=""
+          draggable={false}
+          src={finishedStitch}
+        />
+      )}
       {value === 1 && (
         <MarkX
           drawn={feedback?.kind === 'paint' || feedback?.kind === 'swipe-paint'}
@@ -304,6 +315,7 @@ const BoardCell = memo(function BoardCell({
         />
       )}{' '}
       {value === 0 &&
+        !pendingTap &&
         (feedback?.kind === 'erase' || feedback?.kind === 'swipe-erase') && (
           <MarkX
             key={`erase-${feedback.token}`}
@@ -337,6 +349,7 @@ const BoardCell = memo(function BoardCell({
     <button
       className={classes(
         'cell',
+        pendingTap && value === 1 && 'tap-erase',
         starter && 'starter',
         mistake && 'mistake-cell',
         correct && 'correct-cell',
@@ -431,6 +444,7 @@ function GameBoardView({
   hintTarget,
   hintExcluded = [],
   cellFeedback = {},
+  previewCell,
   coachCell,
   coachLabel,
   celebrateCats = false,
@@ -607,6 +621,7 @@ function GameBoardView({
                   coat={coats[rowIndex] ?? 0}
                   starter={starterCats.has(idx)}
                   feedback={cellFeedback[idx]}
+                  pendingTap={previewCell === idx}
                   order={catOrder.get(idx)}
                   personality={catPersonalities.get(idx) ?? idx % 4}
                   excluded={excludedSet.has(idx)}

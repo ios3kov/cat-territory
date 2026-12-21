@@ -237,7 +237,8 @@ export function useGameController(autoMarksEnabled: boolean) {
             ? 'swipe-erase'
             : 'swipe-paint'
           : mode;
-      cellFeedback.flashCell(idx, kind);
+      // The finger already drew the mark. Do not replay it on confirmation.
+      if (source !== 'touch') cellFeedback.flashCell(idx, kind);
       if (source !== 'auto') playSound(mode === 'erase' ? 'erase' : 'mark');
     },
     onCellsChange: (cells, mode, source) => {
@@ -428,6 +429,7 @@ export function useGameController(autoMarksEnabled: boolean) {
     [],
   );
   const undo = () => {
+      if (gestures.cancelPreview()) return;
       const previous = history.at(-1);
       if (!previous || won || restartingFromMistakes || mistakeCell !== null)
         return;

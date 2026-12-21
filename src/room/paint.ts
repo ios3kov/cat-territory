@@ -1,6 +1,6 @@
 import { artWidth, atlas, sofaBands, type Item } from './atlas';
 import { planRoom, isTable, artSize } from './plan';
-import { activity, afternoon } from './details';
+import { activity, afternoon, sunlightStart } from './details';
 import { kitten } from './kitten';
 import { planJumps, furnishedAt, duration, settledAt } from './jumps';
 import { decorate, type Accent } from './accents';
@@ -95,12 +95,20 @@ function shine(g: Ctx, x: number, y: number, r: number, amount: number) {
 
 // A padded, low-resolution silhouette keeps occlusion attached to the moving object.
 const shadeTexture = textureCache(48);
-function shadow(image: ImageSource, item: Item, blur: number) {
-  return shadeTexture(image, item + ':' + blur, () =>
-    bakeShadow(image, item, blur),
+// Both shadow radii sample the same alpha mask. Keep the mask only while
+// preparing this piece, never as an additional permanent texture.
+function shadows(image: ImageSource, item: Item, ...radii: number[]) {
+  let mask: Surface | undefined;
+  const textures = radii.map((blur) =>
+    shadeTexture(image, item + ':' + blur, () => {
+      mask ??= silhouette(image, item);
+      return bakeShadow(mask, blur);
+    }),
   );
+  if (mask) mask.width = 0;
+  return textures;
 }
-function bakeShadow(image: ImageSource, item: Item, blur: number) {
+function silhouette(image: ImageSource, item: Item) {
   const rect = crop(item);
   const seat = sofa(image, item);
   const w = artWidth(item),
@@ -108,13 +116,15 @@ function bakeShadow(image: ImageSource, item: Item, blur: number) {
   // WebKit clips the blur to a cropped atlas rectangle. Include the
   // transparent margin in the source bitmap before casting the shadow.
   const pad = 12;
-  const mask = surface(w / 4 + pad * 2, h / 4 + pad * 2, (g) => {
+  return surface(w / 4 + pad * 2, h / 4 + pad * 2, (g) => {
     if (seat) g.drawImage(seat, pad, pad, w / 4, h / 4);
     else sprite(g, image, ...rect, pad, pad, w / 4, h / 4);
     g.globalCompositeOperation = 'source-in';
     g.fillStyle = '#351203';
     g.fillRect(0, 0, g.canvas.width, g.canvas.height);
   });
+}
+function bakeShadow(mask: Surface, blur: number) {
   return surface(mask.width, mask.height, (g) => {
     g.shadowColor = '#351203';
     g.shadowBlur = blur;
@@ -375,16 +385,14 @@ export function createPainter(
   board: readonly number[],
   index: number,
   faces: ImageSource,
+  freshBuffer = false,
 ) {
   const n = Math.sqrt(board.length),
     step = field / n;
   const px = g.canvas.width;
   const ratio = px / field;
   const light = roomLight(n);
-  let windowLight: ReturnType<typeof afternoon> | undefined = afternoon(
-    index,
-    px,
-  );
+  let windowLight: ReturnType<typeof afternoon> | undefined;
   const parts = planRoom(n, index, board);
   // A piece opens only once the wave has reached its footprint.
   // Reserve a separate beat for the table on the laid rug.
@@ -424,6 +432,8 @@ export function createPainter(
                   ? arrived + 0.073
                   : arrived + 0.044;
     const delay = cue * span;
+    const [far, near] =
+      kind === 'rug' ? shadows(img, item, 12) : shadows(img, item, 12, 3);
     const length = kind === 'rug' ? 780 : kind === 'lamp' ? 560 : 1050;
     return {
       ...p,
@@ -439,10 +449,10 @@ export function createPainter(
       rate: Math.max(1, length / (span - delay)),
       accents: decorate(p, index, board).map((d) => ({
         ...d,
-        shade: shadow(img, d.item, 4),
+        shade: shadows(img, d.item, 4)[0],
       })),
-      near: kind === 'rug' ? null : shadow(img, item, 3),
-      far: shadow(img, item, 12),
+      near,
+      far,
     };
   });
   const footprint = surface(96, 96, (ctx) => {
@@ -546,8 +556,10 @@ export function createPainter(
     light(ctx, ms / span);
     for (const p of pieces) if (p.kind === 'rug') drawPiece(ctx, p, ms);
     for (const p of pieces) if (p.kind !== 'rug') drawPiece(ctx, p, ms);
-    windowLight ??= afternoon(index, px);
-    windowLight(ctx, ms / span);
+    if (ms / span > sunlightStart) {
+      windowLight ??= afternoon(index, px);
+      windowLight(ctx, ms / span);
+    }
   }
   // Draw the settled backdrop once, without reading back the display canvas.
   // Use the same compositing path for the last animation frame and reloads.
@@ -562,7 +574,7 @@ export function createPainter(
     }
     previousTime = time;
     g.resetTransform();
-    g.clearRect(0, 0, px, px);
+    if (!freshBuffer) g.clearRect(0, 0, px, px);
     if (time <= 0) return;
     if (time < furnishedAt) {
       drawRoom(g, (time / furnishedAt) * span);

@@ -145,48 +145,39 @@ function createSolution(size: number, random: () => number) {
   return search(0) ? solution : null;
 }
 
-function regionConnected(
-  regions: number[][],
-  region: number,
-  removed?: [number, number],
-) {
-  const size = regions.length,
-    cells: Array<[number, number]> = [];
+function regionConnected(regions: number[][], region: number, removed = -1) {
+  const size = regions.length;
+  // The generator and validated cache only use boards up to 10×10.
+  // Mark each cell on entry so the flood fill needs at most one slot per cell.
+  const pending = new Uint8Array(size * size);
+  let remaining = 0,
+    start = -1;
   for (let r = 0; r < size; r++)
-    for (let c = 0; c < size; c++)
-      if (
-        regions[r][c] === region &&
-        (!removed || removed[0] !== r || removed[1] !== c)
-      )
-        cells.push([r, c]);
-  if (!cells.length) return false;
-  const key = (r: number, c: number) => r * size + c,
-    seen = new Set<number>(),
-    stack = [cells[0]];
-  while (stack.length) {
-    const [r, c] = stack.pop()!,
-      id = key(r, c);
-    if (seen.has(id)) continue;
-    seen.add(id);
-    for (const [nr, nc] of [
-      [r - 1, c],
-      [r + 1, c],
-      [r, c - 1],
-      [r, c + 1],
-    ]) {
-      if (
-        nr < 0 ||
-        nr >= size ||
-        nc < 0 ||
-        nc >= size ||
-        (removed && removed[0] === nr && removed[1] === nc)
-      )
-        continue;
-      if (regions[nr][nc] === region && !seen.has(key(nr, nc)))
-        stack.push([nr, nc]);
+    for (let c = 0; c < size; c++) {
+      const id = r * size + c;
+      if (regions[r][c] !== region || id === removed) continue;
+      pending[id] = 1;
+      start = id;
+      remaining++;
     }
+  if (start < 0) return false;
+  const stack = new Uint8Array(remaining);
+  let length = 0;
+  const visit = (id: number) => {
+    if (!pending[id]) return;
+    pending[id] = 0;
+    remaining--;
+    stack[length++] = id;
+  };
+  visit(start);
+  while (length && remaining) {
+    const id = stack[--length];
+    if (id >= size) visit(id - size);
+    if (id + size < pending.length) visit(id + size);
+    if (id % size) visit(id - 1);
+    if (id % size !== size - 1) visit(id + 1);
   }
-  return seen.size === cells.length;
+  return remaining === 0;
 }
 
 function initialRegions(size: number, solution: number[]) {
@@ -236,13 +227,12 @@ function expandRegions(
                 frontier.push([nr, nc]);
       shuffle(frontier, random);
       for (const [r, c] of frontier.slice(0, 14)) {
-        if (!regionConnected(regions, finalRegion, [r, c])) continue;
+        if (!regionConnected(regions, finalRegion, r * size + c)) continue;
         regions[r][c] = recipient;
-        const result = countRegionSolutions(regions),
-          same = Boolean(
-            result.first && result.first.every((v, i) => v === solution[i]),
-          );
-        if (result.count === 1 && same) {
+        // Initially all but one region are singletons, forcing the solution.
+        // Anchors never move. Any new solution must use this changed cell,
+        // since placements omitting it see exactly the previous regions.
+        if (countRegionSolutions(regions, 1, [r, c]).count === 0) {
           sizes[recipient]++;
           sizes[finalRegion]--;
           moved = true;
@@ -413,6 +403,12 @@ export function readLegacyGenerated(levelIndex: number, phaseOffset = 0) {
   return readGeneratedKey(index, key);
 }
 
+function cacheGenerated(key: number, level: CatalogLevel) {
+  generatedCache.set(key, level);
+  while (generatedCache.size > GENERATED_CACHE_LIMIT)
+    generatedCache.delete(generatedCache.keys().next().value!);
+}
+
 export function rememberGenerated(
   levelIndex: number,
   level: CatalogLevel,
@@ -420,10 +416,8 @@ export function rememberGenerated(
 ) {
   const index = normalizeIndex(levelIndex),
     cacheKey = index * 10 + (Math.trunc(phaseOffset) + 2);
-  generatedCache.set(cacheKey, level);
+  cacheGenerated(cacheKey, level);
   storageSet(generatedStorageKey(index, phaseOffset), JSON.stringify(level));
-  while (generatedCache.size > GENERATED_CACHE_LIMIT)
-    generatedCache.delete(generatedCache.keys().next().value!);
 }
 
 function candidate(
@@ -578,7 +572,7 @@ export function getLevel(levelIndex: number, phaseOffset = 0) {
   if (cached) return cached;
   const persisted = readGenerated(index, normalizedOffset);
   if (persisted) {
-    generatedCache.set(cacheKey, persisted);
+    cacheGenerated(cacheKey, persisted);
     return persisted;
   }
   const generated = generate(index, normalizedOffset);

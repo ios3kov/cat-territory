@@ -278,11 +278,38 @@ html .game-card .board-stage {
   outline: 3px solid #ae2414;
   outline-offset: -3px;
 }
+.board .tap-preview,
 .board .mark-x {
   width: 45%;
   height: 45%;
   color: #774127;
   opacity: 0.86;
+}
+.board .tap-preview {
+  pointer-events: none;
+  opacity: 0.74;
+}
+.board .tap-erase .mark-x {
+  opacity: 0.16;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .board .tap-preview {
+    animation: anticipate-mark 150ms ease-out;
+  }
+  .board .tap-erase .mark-x {
+    animation: anticipate-erase 150ms ease-out;
+  }
+}
+@keyframes anticipate-mark {
+  from {
+    opacity: 0.25;
+    transform: scale(0.72);
+  }
+}
+@keyframes anticipate-erase {
+  from {
+    opacity: 0.64;
+  }
 }
 .board .mark-x-stroke {
   stroke-width: 3.9;

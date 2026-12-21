@@ -98,7 +98,7 @@ for (const gap of [69, 70, 240, 241]) {
   });
 }
 
-test('the first contact does not paint or erase an X during a double tap', async ({
+test('the first contact does not commit an X during a double tap', async ({
   page,
 }) => {
   const cell = page.locator(`[data-cell-index="${data.solutionCells[0]}"]`);
@@ -108,10 +108,13 @@ test('the first contact does not paint or erase an X during a double tap', async
   await cell.tap();
   await page.clock.runFor(200);
   await expect(mark).toHaveCount(0);
+  await expect(cell.locator('.tap-preview')).toBeVisible();
   await expect(undo).toBeDisabled();
   await cell.tap();
   await page.clock.runFor(500);
   await expect(cell.locator('.live-cat')).toHaveCount(1);
+  await expect(cell.locator('.tap-preview')).toHaveCount(0);
+  await expect(cell).not.toHaveClass(/tap-erase/);
   await undo.click();
   await expect(mark).toHaveCount(0);
   await cell.tap();
@@ -123,6 +126,8 @@ test('the first contact does not paint or erase an X during a double tap', async
   await cell.tap();
   await page.clock.runFor(500);
   await expect(cell.locator('.live-cat')).toHaveCount(1);
+  await expect(cell.locator('.tap-preview')).toHaveCount(0);
+  await expect(cell).not.toHaveClass(/tap-erase/);
   await undo.click();
   await expect(mark).toHaveCount(1);
 });
@@ -188,4 +193,48 @@ test('an update saves a released single tap once even before the double-tap dead
   await expect(
     page.getByRole('button', { name: 'Undo', exact: true }),
   ).toBeDisabled();
+});
+
+test('touch feedback appears before the timer, then settles without drawing twice', async ({
+  page,
+}) => {
+  const cell = page.getByRole('gridcell').nth(data.wrongCell);
+  const now = await page.evaluate(() => Date.now());
+  await page.clock.setFixedTime(now);
+  await page.clock.pauseAt(now);
+  await page.clock.setSystemTime(now);
+  await cell.tap();
+  await expect(cell.locator('.tap-preview')).toBeVisible();
+  await expect(cell).toHaveAttribute('aria-label', /empty/);
+  await page.clock.runFor(240);
+  await expect(cell.locator('.tap-preview')).toHaveCount(1);
+  await page.clock.runFor(1);
+  await expect(cell.locator('.tap-preview,.mark-x-drawn')).toHaveCount(0);
+  await expect(cell.locator('img.mark-x')).toBeVisible();
+  await cell.tap();
+  await expect(cell).toHaveClass(/tap-erase/);
+  await expect(cell).toHaveAttribute('aria-label', /marked X/);
+  await page.clock.runFor(241);
+  await expect(cell.locator('.mark-x,.tap-preview')).toHaveCount(0);
+  await expect(cell).not.toHaveClass(/tap-erase/);
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(cell.locator('.mark-x')).toHaveCount(1);
+});
+
+test('Undo while a second mark is pending keeps the previous move', async ({
+  page,
+}) => {
+  const [first, second] = [0, 1].map((i) => page.getByRole('gridcell').nth(i));
+  await page.clock.pauseAt(new Date(Date.now() + 500));
+  await first.tap();
+  await second.tap();
+  await expect(first.locator('.mark-x')).toHaveCount(1);
+  await expect(second.locator('.tap-preview')).toHaveCount(1);
+  const undo = page.getByRole('button', { name: 'Undo', exact: true });
+  await undo.click();
+  await page.clock.runFor(500);
+  await expect(first.locator('.mark-x')).toHaveCount(1);
+  await expect(second.locator('.tap-preview,.mark-x')).toHaveCount(0);
+  await undo.click();
+  await expect(first.locator('.mark-x')).toHaveCount(0);
 });

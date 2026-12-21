@@ -388,6 +388,7 @@ function App() {
                   : undefined
               }
               cellFeedback={game.cellFeedback}
+              previewCell={game.gestures.previewCell}
               coachCell={coachCell === -1 ? undefined : coachCell}
               coachLabel={coachLabel}
               celebrateCats={game.won}

@@ -83,7 +83,11 @@ export function analyzePuzzle(
     };
     search(0, null);
   }
-  const logical = analyzeLogicalPuzzle(regions);
+  // A limit of one stops at the first solution and cannot prove uniqueness.
+  const logical = analyzeLogicalPuzzle(
+    regions,
+    compact && solutionLimit >= 2 && solutionCount === 1 ? firstSolution : null,
+  );
   return {
     solutionCount,
     firstSolution,

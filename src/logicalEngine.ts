@@ -260,9 +260,16 @@ function solvable(c: C, s: State, assumed?: number) {
   };
   return search(0);
 }
-function contradiction(c: C, s: State): LogicalHint | null {
+function contradiction(
+  c: C,
+  s: State,
+  unique: readonly number[] | null = null,
+): LogicalHint | null {
   for (const cell of s.candidates)
-    if (!s.cats.has(cell) && !solvable(c, s, cell))
+    if (
+      !s.cats.has(cell) &&
+      (unique ? unique[c.row(cell)] !== c.col(cell) : !solvable(c, s, cell))
+    )
       return {
         kind: 'eliminate',
         cell,
@@ -416,7 +423,10 @@ export function getLogicalHint(regions: number[][], board: BoardCell[]) {
   if (!asserted || !solvable(c, asserted)) return repair(c, board);
   return userHint(c, board);
 }
-export function analyzeLogicalPuzzle(regions: number[][]): LogicalAnalysis {
+export function analyzeLogicalPuzzle(
+  regions: number[][],
+  unique: readonly number[] | null = null,
+): LogicalAnalysis {
   const c = context(regions),
     s = state(c)!;
   let singles = 0,
@@ -435,7 +445,15 @@ export function analyzeLogicalPuzzle(regions: number[][]): LogicalAnalysis {
       apply(c, s, b);
       continue;
     }
-    const d = contradiction(c, s);
+    // A candidate outside the only solution is impossible. Reuse that proof
+    // while the solution remains available, preserving the order and score.
+    const d = contradiction(
+      c,
+      s,
+      unique?.every((col, row) => s.candidates.has(row * c.size + col))
+        ? unique
+        : null,
+    );
     if (d) {
       contradictions++;
       apply(c, s, d);
