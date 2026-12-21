@@ -9,6 +9,7 @@ Slow phones deliver sparse touch samples. Four straight strokes on the level 34 
 - Preserve horizontal and vertical stroke segments with one undo entry per gesture.
 - Reduce redundant feedback, cat animation and tile style work during movement.
 - Preserve gesture timing, the final room, art resolution and saved games.
+- Extend the game background under the iPhone status bar and protect the controls with the existing safe area.
 
 ## Capabilities
 
@@ -22,4 +23,4 @@ None.
 
 ## Impact
 
-Board gestures, cell feedback, room transitions and browser tests. No new dependencies, data migrations or deployment changes.
+Page metadata, root background, board gestures, cell feedback, room transitions and browser tests. Keep the existing save format and deployment workflow. Apply the semver 6 development patch required by the dependency audit.

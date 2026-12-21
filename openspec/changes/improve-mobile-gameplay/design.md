@@ -6,7 +6,7 @@ The renderer delivers pointer events at variable intervals. The old pending slot
 
 ## Goals / Non-Goals
 
-Keep existing input thresholds, undo semantics, assets and save formats. Leave production, deployment workflows and device settings untouched.
+Keep existing input thresholds, undo semantics, assets and save formats. Use the existing gated release workflow after verification. Keep device settings untouched.
 
 ## Decisions
 
@@ -15,6 +15,7 @@ Keep existing input thresholds, undo semantics, assets and save formats. Leave p
 - Suspend only decorative cat motion while drawing. Preserve the current animation phase and the existing accessibility rules.
 - Reduce repeated tile style mutations while preserving perspective, shadows and timing. Keep the existing room painter and fallback.
 - Compare production builds on identical 10×10 boards. Separate actual canvas updates from animation callbacks. Check Chromium and WebKit interactions.
+- Use the same dark green on the document and in the theme. Allow the installed app background to extend under the status bar. Keep the current safe-area padding and verify clearance for controls.
 
 ## Risks / Trade-offs
 
@@ -24,4 +25,4 @@ Keep existing input thresholds, undo semantics, assets and save formats. Leave p
 
 ## Migration Plan
 
-The separate branch needs no migration. Keep the original checkout and release intact. Revert the isolated commit to roll back.
+No data migration. Back up the previous production files and source. Verify the same build before publishing and test an existing session after the update. Restore the previous Worker version for rollback.

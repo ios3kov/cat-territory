@@ -423,3 +423,11 @@ A separate Chromium test isolated style and layout from painting. It ran 294 upd
 - 109 targeted browser checks passed. They covered strokes, tap boundaries, haptics, cat motion, room rendering, Auto X, history and saved sessions.
 - Chromium exercised touch dragging via CDP. WebKit 26.6 skipped that Chromium-only case and exercised pointer cancellation, lost capture and slider recovery.
 - Full CI and physical hardware remain unverified. Revert the local branch commit to undo all application changes.
+
+### Phone status area and release preparation
+
+The original root background computed to #f2efe9. Its specificity overrode the green html rule. Use the existing --bg and allow content behind the standalone iPhone status bar. Keep the current control insets.
+
+- The new test reproduced the light root and default status bar before the change. It passed on Chromium, mobile Chromium and WebKit after the fix, including simulated 59 px top and 34 px bottom insets. Browser emulation does not draw the native status bar.
+- The release audit required the transitive development dependency semver 6.3.2. Both audits passed, and a clean build with the patch produced identical game files before the status area change.
+- Verified the rollback archive against all 22 public files of the previous release. Keep the release workflow and storage format unchanged.

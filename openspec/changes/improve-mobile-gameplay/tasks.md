@@ -12,3 +12,7 @@
 ## 3. Integration
 
 - [x] 3.1 Run production build, lint, types and browser checks. Record comparable before and after measurements and limitations.
+
+## 4. Phone status area
+
+- [x] 4.1 Align the document background with the theme, enable status bar overlay and test portrait insets in Chromium and WebKit.

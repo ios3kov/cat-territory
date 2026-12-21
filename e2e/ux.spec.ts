@@ -146,3 +146,38 @@ test('turning a phone upright restores the same board and controls', async ({
   await page.getByRole('button', { name: 'Undo', exact: true }).tap();
   await expect(cell).toHaveAttribute('aria-label', /empty/);
 });
+
+test('the iPhone status area keeps the game background and clears the controls', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 393, height: 852 });
+  await seedGeneratedLevel(page);
+  await page.addInitScript(() =>
+    localStorage.setItem('cat-territory-gesture-coach-v3', 'done'),
+  );
+  await page.goto('/');
+  await expect(page.locator('.board')).toBeVisible();
+  const background = await page
+    .locator('html')
+    .evaluate((html) => getComputedStyle(html).backgroundColor);
+  expect.soft(background).toBe('rgb(7, 63, 61)');
+  const meta = (name: string) =>
+    page.locator(`meta[name="${name}"]`).getAttribute('content');
+  expect(await meta('theme-color')).toBe('#073f3d');
+  expect(await meta('viewport')).toContain('viewport-fit=cover');
+  expect
+    .soft(await meta('apple-mobile-web-app-status-bar-style'))
+    .toBe('black-translucent');
+
+  // Browser emulation has no native cutout. Exercise the existing inset variables.
+  await page.locator('.app-shell').evaluate((shell) => {
+    shell.style.setProperty('--safe-top', '59px');
+    shell.style.setProperty('--safe-bottom', '34px');
+  });
+  const top = await page.locator('.top-actions button').first().boundingBox();
+  const undo = await page
+    .getByRole('button', { name: 'Undo', exact: true })
+    .boundingBox();
+  expect(top!.y).toBeGreaterThanOrEqual(59);
+  expect(undo!.y + undo!.height).toBeLessThanOrEqual(852 - 34);
+});

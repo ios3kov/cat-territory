@@ -15,7 +15,7 @@
     'Segoe UI',
     sans-serif;
   color: #2f2b27;
-  background: #f2efe9;
+  background: var(--bg, #073f3d);
   font-synthesis: none;
   --app-bg: #f2efe9;
   --surface: #fffdf9;

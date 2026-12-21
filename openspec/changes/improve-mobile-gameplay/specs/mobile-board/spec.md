@@ -58,3 +58,13 @@ The game SHALL preserve art resolution, lighting, reversible tile turns and redu
 
 - **WHEN** the player completes a 350 CSS pixel board at pixel density three
 - **THEN** the room keeps its 1050 pixel canvas with the original lighting and cat placement
+
+### Requirement: Phone status area
+
+The installed game SHALL extend its dark green background behind the iPhone status bar and keep controls outside the system insets.
+
+#### Scenario: Standalone portrait launch
+
+- **WHEN** a player launches the installed game on an iPhone in portrait
+- **THEN** the document background matches the theme and the status bar permits the background to extend underneath
+- **AND** the header actions and game controls stay inside the safe area
