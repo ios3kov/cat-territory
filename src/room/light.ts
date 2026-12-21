@@ -18,14 +18,17 @@ export function lightAt(x: number, y: number) {
 
 // Two solid adjacent faces rotate around their shared edge. The projection
 // keeps the far edges on the cell boundaries, even at 45 degrees.
-export function tileTurn(p: number, at: number, cat = false) {
+export function turnStart(at: number, cat: boolean) {
   const edge = at - halfTurn;
-  if (p >= at + halfTurn) return 'floor';
   // A whole face tucks away while its tile is flat. At the near corner
   // reserve some travel for this even when the wave starts immediately.
-  const pivot = cat ? Math.max(edge, 0.078) : edge;
-  const startAt = cat ? Math.max(0.022, pivot - 0.068) : edge;
+  return cat ? Math.max(0.022, Math.max(edge, 0.078) - 0.068) : edge;
+}
+export function tileTurn(p: number, at: number, cat = false) {
+  if (p >= at + halfTurn) return 'floor';
+  const startAt = turnStart(at, cat);
   if (p <= startAt) return 'puzzle';
+  const pivot = cat ? Math.max(at - halfTurn, 0.078) : startAt;
   const t = (p - pivot) / (at + halfTurn - pivot);
   const turn = ease(t);
   const rad = (turn * Math.PI) / 2;
@@ -34,8 +37,8 @@ export function tileTurn(p: number, at: number, cat = false) {
   const lift = 2 * s * c;
   const seam = s / (s + c);
   const tuck = cat ? (p - startAt) / (pivot - startAt) : 1;
-  const peek = Math.sin(Math.PI * ease(tuck / 0.4));
-  const duck = ease((tuck - 0.16) / 0.82);
+  const peek = cat ? Math.sin(Math.PI * ease(tuck / 0.4)) : 0;
+  const duck = cat ? ease((tuck - 0.16) / 0.82) : 1;
   return {
     turn,
     seam,

@@ -587,6 +587,12 @@ export function createPainter(
     previousTime = time;
     g.resetTransform();
     if (time < furnishedAt) {
+      // Keep a short reverse scrub warm, but release both large surfaces
+      // only on a deep rewind. Avoid churn around the light threshold.
+      if (time <= (furnishedAt * sunlightStart) / 2) {
+        dropLight();
+        dropBackdrop();
+      }
       if (!freshBuffer) g.clearRect(0, 0, px, px);
       if (time > 0) drawRoom(g, (time / furnishedAt) * span);
       else dispose();

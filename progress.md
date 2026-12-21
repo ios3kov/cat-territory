@@ -500,3 +500,35 @@ Level 66 Amber Passage ran through three background cycles in each browser engin
 The 100 tile boxes and transforms matched at five poses in both engines. Six launcher and offline scenarios passed. Sixteen frame lifecycle probes covered recoveries and a reversal followed by the same target.
 
 The initial mobile run passed 79 tests. WebKit passed 65, skipped a Chromium-specific case and missed a mock clock deadline before input. An isolated WebKit run passed all 17 selected checks, including that case, after reverting early dispatch. Three focused Chromium cases passed on the final build.
+
+## 2026-12-22 – Room rendering cost
+
+### Scope
+
+- Kept the existing canvas density, artwork, lighting, gesture timing, level data, save format and completion clock.
+- Skip tiles outside the moving wave and token transforms on blank cells. Refresh late Auto X at the current fold. Skip unchanged glints.
+- A transferred furniture bitmap is released after the confirmed jump clock crosses the first peek. Rewinds after this point use the original local images. Deep scrubbing and resume release temporary canvases.
+- All tails have settled by 4598 ms. Reuse the final image for the remaining 42 ms, keeping the completion event at 4640 ms. A simulated 60 Hz schedule removes three identical draws. Partial redraw was excluded because each worker transfer clears its canvas.
+
+### Comparisons to a103b8d
+
+Used level 34, 100 tiles, 36 stitches and 10 cats. Sent 72 moves in 1.8 seconds in mobile Chromium with a 390 × 844 viewport, DPR 3, 1050 px field and 6× renderer throttling. The worker ran at host speed. The final comparison alternated builds BAABABBAABBA. Each mean covers six runs per build.
+
+| Measurement | Reference | Candidate |
+| --- | ---: | ---: |
+| Visible drag frames/s | 10.28 | 12.37 |
+| Mean delay to matching visible slider thresholds, ms | 138.62 | 112.63 |
+| Mean within-run p95 drag frame gap, ms | 211.13 | 136.13 |
+| Drag task time, ms | 854.83 | 869.33 |
+| Visible jump frames/s | 20.87 | 21.25 |
+| Jump p95 frame gap, ms | 69.48 | 72.25 |
+
+Drag responsiveness improved in this setup. Jump throughput varied, with no clear speedup. No real phone was profiled. A deterministic 72-step sweep reduced style writes from 6733 to 5926, including token updates from 1068 to 461. Visible properties matched for 44,900 cell states, including late marks and reversals.
+
+### Checks
+
+The 100 tile boxes and transforms matched at five positions in both engines. Composited room comparisons at 30 times matched the reference compared to itself. Worker comparisons at 24 poses matched in Chromium. WebKit varied by less than three visible channel units even on the reference. Compare premultiplied pixels over opaque backgrounds because transparent channel values can vary widely.
+
+Chromium and WebKit resumed levels 65 and 66 three times each, released every preview, preserved the save, and reacquired the next level after a second tab advanced. Nine offline, update and icon checks passed. Eighteen lifecycle probes covered worker failures, transfer cleanup and replay.
+
+One Chromium reload comparison on Rainy Garden initially showed a peak channel difference of 67. The previous release reproduced the same result under load. The candidate production build passed three consecutive isolated comparisons without changing thresholds. The focused development-server rerun also passed all six checks across three reload and three surface-lifetime runs.

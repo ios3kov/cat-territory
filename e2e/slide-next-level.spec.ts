@@ -253,6 +253,7 @@ nativeTest(
       );
       const frozen = page.locator('.room-reveal[data-arrivals="resting"]');
       await expect(frozen).toBeVisible();
+      const copy = await frozen.evaluateHandle((c: HTMLCanvasElement) => c);
       expect(
         await frozen.evaluate((room: HTMLCanvasElement) => {
           const next = document.querySelector('.room-next');
@@ -304,6 +305,8 @@ nativeTest(
         return 'timed out';
       });
       expect(result).toBe('ready');
+      await expect.poll(() => copy.evaluate((c) => c.width)).toBe(0);
+      await copy.dispose();
       await expect.poll(lockHeld).toBe(true);
       await expect(page.getByRole('grid')).toHaveAccessibleName(
         /^Puzzle level 1,/,
@@ -1004,6 +1007,24 @@ nativeTest(
         (s) => Array.from(s).filter((c) => c.width * c.height > 0).length,
       );
     await rollYarn(page, 0.56, false);
+    await expect(room).toHaveAttribute('data-progress', '56');
+    expect(await active()).toBe(1);
+    // Keep the pointer down. A deep rewind should also release both
+    // room layers when the gesture has not been cancelled.
+    const track = (await page.getByTestId('next-level-slide').boundingBox())!;
+    const thumb = (await page.locator('.slide-handle').boundingBox())!;
+    const move = (fraction: number) =>
+      page.mouse.move(
+        track.x + thumb.width / 2 + (track.width - thumb.width) * fraction,
+        thumb.y + thumb.height / 2,
+      );
+    await move(1);
+    await expect(room).toHaveAttribute('data-progress', '100');
+    expect(await active()).toBe(2);
+    await move(0.18);
+    await expect(room).toHaveAttribute('data-progress', '18');
+    expect(await active()).toBe(0);
+    await move(0.56);
     await expect(room).toHaveAttribute('data-progress', '56');
     expect(await active()).toBe(1);
     // A cancelled reveal must not pin the sunlight layer at rest.

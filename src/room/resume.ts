@@ -23,6 +23,11 @@ export function captureRoom(holder: HTMLElement | null) {
 
 export function resumeRoom(holder: HTMLElement | null, active: boolean) {
   if (!holder?.firstChild) return;
+  const discard = () => {
+    const surface = holder.querySelector<HTMLCanvasElement>('.room-reveal');
+    if (surface) surface.width = 0;
+    holder.replaceChildren();
+  };
   const shell = holder.nextElementSibling;
   const room =
     active &&
@@ -37,7 +42,7 @@ export function resumeRoom(holder: HTMLElement | null, active: boolean) {
     room.dataset.arrivals === 'resting' ||
     level(holder) !== level(shell)
   ) {
-    holder.replaceChildren();
+    discard();
     return;
   }
   // The new controller reads storage independently. Reveal it as soon as
@@ -45,7 +50,7 @@ export function resumeRoom(holder: HTMLElement | null, active: boolean) {
   const clear = () => {
     observer.disconnect();
     clearTimeout(timeout);
-    holder.replaceChildren();
+    discard();
   };
   const observer = new MutationObserver(() => {
     if (room.dataset.arrivals === 'resting') clear();

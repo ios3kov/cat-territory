@@ -15,7 +15,9 @@ import {
   firstPeek,
   furnishedAt,
   jumpAt,
+  lastMotionAt,
   planJumps,
+  roomPose,
   roomTime,
   settledAt,
 } from '../src/room/jumps';
@@ -126,6 +128,7 @@ test('scrubbing keeps the same tiles and only animates cells in the wave', () =>
       return {
         dataset: {} as Record<string, string>,
         querySelector: () => i % (n + 1) === 0,
+        childElementCount: i % (n + 1) === 0 || i % 3 === 0 ? 1 : 0,
         style: {
           setProperty: (k: string, v: string) => {
             writes++;
@@ -152,7 +155,9 @@ test('scrubbing keeps the same tiles and only animates cells in the wave', () =>
     turns.sync(0.33, false);
     const middle = snapshot();
     const moving = cells.filter((c) => c.dataset.turn === 'moving');
-    expect(writes).toBeLessThanOrEqual(moving.length * 6);
+    const tokens = moving.filter((cell) => cell.childElementCount);
+    expect(tokens.length).toBeLessThan(moving.length);
+    expect(writes).toBeLessThanOrEqual(moving.length * 5 + tokens.length);
     for (const cell of moving) {
       expect(cell.values.get('--turn-front')).toContain(
         'perspective(333.333cqw)',
@@ -167,8 +172,10 @@ test('scrubbing keeps the same tiles and only animates cells in the wave', () =>
     const states = new Set(cells.map((c) => c.dataset.turn));
     expect(states).toEqual(new Set([undefined, 'floor', 'moving']));
     for (const cell of cells) {
+      expect(cell.values.has('--token-turn')).toBe(
+        cell.dataset.turn === 'moving' && cell.childElementCount > 0,
+      );
       for (const key of [
-        '--token-turn',
         '--turn-front',
         '--turn-back',
         '--shade',
@@ -181,6 +188,16 @@ test('scrubbing keeps the same tiles and only animates cells in the wave', () =>
     expect(cells.every((c) => c.dataset.turn === 'floor')).toBe(true);
     turns.sync(0.33, false);
     expect(snapshot()).toEqual(middle);
+    const late = moving.find((cell) => !cell.childElementCount)!;
+    late.childElementCount = 1;
+    writes = 0;
+    turns.refreshMarks();
+    expect(writes).toBe(1);
+    const mark = late.values.get('--token-turn');
+    expect(mark).toContain('translateX(');
+    turns.sync(0.23, false);
+    turns.sync(0.33, false);
+    expect(late.values.get('--token-turn')).toBe(mark);
     turns.sync(0, false);
     expect(snapshot()).toEqual(original);
     turns.sync(0.4, true);
@@ -423,7 +440,8 @@ test('the cats jump onto the completed room and land in their solution cells', (
     for (const c of jumps) {
       expect(c.face).toBe(faces[c.row]);
       expect(c.peek).toBeGreaterThanOrEqual(firstPeek);
-      expect(settledAt(c)).toBeLessThanOrEqual(duration);
+      expect(settledAt(c)).toBeLessThanOrEqual(lastMotionAt);
+      expect(jumpAt(c, lastMotionAt)).toEqual(jumpAt(c, duration));
       expect(jumpAt(c, settledAt(c))).toEqual(jumpAt(c, duration));
       expect(jumpAt(c, settledAt(c) - 1)!.tail).toBeLessThan(1);
       expect(jumpAt(c, furnishedAt)).toBeNull();
@@ -473,6 +491,12 @@ test('the slider can never start the cat clock before confirmation', () => {
   expect(roomTime(1, 700, false)).toBe(furnishedAt + 700);
   expect(roomTime(1, duration + 500, false)).toBe(duration);
   expect(roomTime(1, 0, true)).toBe(duration);
+  expect(lastMotionAt).toBeLessThan(duration);
+  expect(roomPose(firstPeek)).toBe(furnishedAt);
+  expect(roomPose(firstPeek + 1)).toBe(firstPeek + 1);
+  expect(roomPose(lastMotionAt - 1)).toBe(lastMotionAt - 1);
+  expect(roomPose(lastMotionAt)).toBe(duration);
+  expect(roomTime(1, lastMotionAt - furnishedAt, false)).toBe(lastMotionAt);
 });
 
 test('the slider controls the room, then releasing it starts the cats', async ({
