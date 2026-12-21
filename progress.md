@@ -386,3 +386,48 @@ A stable clock reader calculates elapsed time at every save. Victory stops the c
 
 - The release marker can precede the ownership decision. Wait for the grid or the transfer button before checking whether this tab needs to acquire the game. Keep the saved mark, single active board and offline reload assertions.
 - The two-tab update passed three consecutive times on each desktop Chromium, mobile Chromium and mobile WebKit profile. Production files are unchanged by this test fix.
+
+### Mobile strokes and room turns · 2026-12-21
+
+OpenSpec change `improve-mobile-gameplay` on `perf/mobile-swipes-and-animation`, based on `3da1ae8`. No deployment or save migration.
+
+- Keep each received sample and fill gaps along rows and columns. Stop interpolation at the board edge.
+- Batch feedback per update. Ignore other fingers and restore the full undo history on cancellation or lost capture.
+- Pause idle motion only while drawing. Reuse unchanged poses and combine both tile transforms with the original lighting.
+- Nine regression cases in `e2e/board-strokes.spec.ts` exercise sparse input, undo, interruptions, multi-touch and animation policy.
+
+#### Local measurements
+
+Mac arm64, Chromium 153.0.8010.12, 390 × 844 CSS pixels at 3× density. The renderer ran at 6× slowdown. Workers ran at host speed. A local Playwright probe used clean contexts, muted sound and level 34 with nine cats. The input probe sent alternating 280 and 550 ms horizontal touch strokes through Chromium's debugging protocol. Room measurements started from a separate identical board with 36 marks and 48 drag steps.
+
+Two trials per build in original, candidate, candidate, original order. The original entry was `index-BQCXhJ0U.js`. The candidate entry was `index-SqV0lh58.js`.
+
+| Measure | Original | Candidate |
+| --- | ---: | ---: |
+| Marks in the first four rows, out of 36 | 25, 27 | 36, 36 |
+| Mean main thread task time across four strokes | 1483 ms | 1254 ms |
+| Mean style calculation time during those strokes | 357.5 ms | 289 ms |
+| Mean fresh canvas updates per second during drag | 9.1 | 8.9 |
+| Mean drag task time | 1522 ms | 1667.5 ms |
+| Mean fresh canvas updates per second during jumps | 17.0 | 15.6 |
+
+Sparse synthetic strokes with no intermediate cells improved from 6 to 36 marks in Chromium and WebKit. Treat the touch timings separately. The sample shows no slider speedup. Frame intervals depend on host load. Physical phone performance remains unverified.
+
+At progress 0, 0.1, 0.33, 0.5, 0.7, 1, 0.33 and 0, all 16 board comparisons matched pixel for pixel. Both browsers used 1050 px boards with unrelated animations disabled. The tests also compared transforms, shadows and backgrounds. Style assignments fell from 1044 to 696 per sequence. Reverse travel restored the original board.
+
+A separate Chromium test isolated style and layout from painting. It ran 294 updates per build per pass at host speed. It forced layout after each update and alternated the two versions twice. Style recalculation took 784 and 700 ms originally, then 688 and 661 ms with the new tile transforms. Reducing those costs did not demonstrate faster end-to-end room playback.
+
+#### Verification
+
+- Production build, TypeScript, lint, formatting, 50 release tests and strict OpenSpec validation passed.
+- 109 targeted browser checks passed. They covered strokes, tap boundaries, haptics, cat motion, room rendering, Auto X, history and saved sessions.
+- Chromium exercised touch dragging via CDP. WebKit 26.6 skipped that Chromium-only case and exercised pointer cancellation, lost capture and slider recovery.
+- Full CI and physical hardware remain unverified. Revert the local branch commit to undo all application changes.
+
+### Phone status area and release preparation
+
+The original root background computed to #f2efe9. Its specificity overrode the green html rule. Use the existing --bg and allow content behind the standalone iPhone status bar. Keep the current control insets.
+
+- The new test reproduced the light root and default status bar before the change. It passed on Chromium, mobile Chromium and WebKit after the fix, including simulated 59 px top and 34 px bottom insets. Browser emulation does not draw the native status bar.
+- The release audit required the transitive development dependency semver 6.3.2. Both audits passed, and a clean build with the patch produced identical game files before the status area change.
+- Verified the rollback archive against all 22 public files of the previous release. Keep the release workflow and storage format unchanged.

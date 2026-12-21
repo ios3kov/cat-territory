@@ -6,7 +6,7 @@ export default defineConfig({
   // Give each animation test the full renderer budget on CI.
   workers: process.env.CI ? 1 : base.workers,
   testMatch:
-    /(?:audit-fixes|puzzle-identity|cache-metadata|session-metrics|audio-recovery|cat-motion|ux|starter-free|auto-x-backfill|haptics|touch-timing|slide-next-level|slide-followthrough|achievement-feedback)\.spec\.ts/,
+    /(?:audit-fixes|puzzle-identity|cache-metadata|session-metrics|audio-recovery|cat-motion|ux|starter-free|auto-x-backfill|haptics|board-strokes|touch-timing|slide-next-level|slide-followthrough|achievement-feedback)\.spec\.ts/,
   projects: [
     {
       name: 'webkit-portrait',

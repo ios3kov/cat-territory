@@ -70,6 +70,10 @@
         #f5d8b7 66%
       );
   }
+  /* Preserve animation time while the player draws on the board. */
+  .board[data-swiping]
+    .live-cat
+    :is(.cat-idle-body, .cat-head-turn, .cat-muzzle, .cat-lid),
   .board-attention .live-cat :is(.cat-head-turn, .cat-muzzle, .cat-lid),
   .board .cell[data-turn] .live-cat :is(.cat-head-turn, .cat-muzzle, .cat-lid) {
     animation-play-state: paused;
