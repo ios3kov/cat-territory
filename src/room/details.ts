@@ -1,5 +1,5 @@
 import type { Furnishing } from './atlas';
-import { surface, type Ctx } from './stage';
+import { surface, type Ctx, type Surface } from './stage';
 
 const ease = (x: number) => {
   const t = Math.max(0, Math.min(1, x));
@@ -76,7 +76,7 @@ export function activity(
 // Match the display buffer so the full window light never needs resampling.
 export const sunlightStart = 0.47;
 export function afternoon(index: number, width: number) {
-  const sun = surface(width, width, (g) => {
+  return surface(width, width, (g) => {
     const offset = (((index * 7) % 9) - 4) * 0.023;
     const x0 = (offset - 0.06) * width;
     const beam = g.createLinearGradient(x0, 0, x0 + width * 0.66, width * 0.43);
@@ -113,11 +113,11 @@ export function afternoon(index: number, width: number) {
     g.fillStyle = shade;
     g.fillRect(0, 0, width, width);
   });
-  return (g: Ctx, t: number) => {
-    g.save();
-    g.globalAlpha = 0.72 * ease((t - sunlightStart) / 0.5);
-    g.resetTransform();
-    g.drawImage(sun, 0, 0);
-    g.restore();
-  };
+}
+export function drawAfternoon(g: Ctx, sun: Surface, t: number) {
+  g.save();
+  g.globalAlpha = 0.72 * ease((t - sunlightStart) / 0.5);
+  g.resetTransform();
+  g.drawImage(sun, 0, 0);
+  g.restore();
 }

@@ -449,3 +449,36 @@ Baseline e1f5969. No save format, asset, resolution, dependency or deployment ch
 - This is inconclusive for smoothness. Sustained 30 fps and physical phone performance remain unverified.
 - Verified mobile touch timing, strokes, erasing, Undo, save boundaries, solver equivalence, fallback, build checks and production profiling.
 - Restore the preceding release or revert this change to roll back. Player data needs no conversion.
+
+## Room reveal and frame pacing, 21 December 2026
+
+Compared the new room renderer to a3d7eaf. Touch handling, puzzle generation, storage, artwork, resolution and deployment settings stay unchanged.
+
+- Hold cell size containment steady while the room is present. Compute the rear face transform without nested CSS calculations.
+- A finished intermediate cat image can wait for the next animation tick. This prevents two early replies replacing each other between refreshes.
+- Only one image can wait. Slider updates, late images and the final pose still present immediately.
+- The trade-off is up to one refresh of delay on early jump poses. The animation clock remains unchanged.
+- Release local sunlight, backdrop and kitten scratch surfaces on reset or disposal. Keep shared textures intact.
+- Direct rendering of a restored room changed WebKit colors. Retain the original compositing path.
+
+### Measurements
+
+Headless Chromium on macOS, 390×844 at DPR 3, 1050 px field, level 34 with 36 marks and nine cats before victory.
+The renderer used 6× CPU throttling. The worker had no separate throttle. Each drag used 72 touch samples over 1.8 seconds.
+The test interleaved four trials per build in ABBABAAB order. It counted distinct room paints between animation callbacks.
+
+| Mean measurement | a3d7eaf | Candidate |
+| --- | ---: | ---: |
+| Fresh drag frames/s | 9.8 | 11.1 |
+| Fresh jump frames/s | 16.5 | 21.6 |
+| Jump callbacks with a new image | 71.4% | 94.0% |
+| Jump frame interval p95, ms | 87.5 | 70.9 |
+| Drag style recalculation, ms | 406.5 | 352.5 |
+| Drag layout, ms | 71.5 | 49.8 |
+
+These are browser samples. The test did not establish sustained 30 fps or physical phone performance.
+The 30-frame comparison matched in Chromium and stayed within one channel unit in WebKit.
+The memory test checks release of scratch surfaces. It does not measure device RAM.
+
+Targeted regression runs passed 50 mobile Chromium and 37 WebKit cases. WebKit skipped the Chromium-only touch injection.
+All 100 tile boxes and computed transforms matched at five positions, including reverse travel, in both browser engines.

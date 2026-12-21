@@ -825,3 +825,67 @@ for (const mode of ['unsupported', 'stalled'] as const) {
     },
   );
 }
+
+nativeTest(
+  'local room releases full-size artwork after resize and landing',
+  async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.addInitScript(() =>
+      Object.defineProperty(window, 'OffscreenCanvas', { value: undefined }),
+    );
+    await page.setViewportSize({ width: 430, height: 776 });
+    const cells = await start(page, 13, true, true);
+    await page.locator(`[data-cell-index="${cells.at(-1)!}"]`).press('c');
+    const room = page.locator('.room-reveal');
+    await expect(room).toHaveAttribute('data-progress', '0');
+    const scratch = await room.evaluateHandle((display: HTMLCanvasElement) => {
+      const seen = new Set<HTMLCanvasElement>();
+      HTMLCanvasElement.prototype.getContext = new Proxy(
+        HTMLCanvasElement.prototype.getContext,
+        {
+          apply(fn, canvas: HTMLCanvasElement, args) {
+            if (
+              canvas !== display &&
+              !canvas.isConnected &&
+              display.width > 0 &&
+              canvas.width === display.width &&
+              canvas.height === display.height
+            )
+              seen.add(canvas);
+            return Reflect.apply(fn, canvas, args);
+          },
+        },
+      );
+      return seen;
+    });
+    const active = () =>
+      scratch.evaluate(
+        (s) => Array.from(s).filter((c) => c.width * c.height > 0).length,
+      );
+    await rollYarn(page, 0.56, false);
+    await expect(room).toHaveAttribute('data-progress', '56');
+    expect(await active()).toBe(1);
+    // A cancelled reveal must not pin the sunlight layer at rest.
+    await page.mouse.up();
+    await expect(room).toHaveAttribute('data-progress', '0');
+    await expect.poll(active).toBe(0);
+    await rollYarn(page, 0.56, false);
+    await expect(room).toHaveAttribute('data-progress', '56');
+    expect(await active()).toBe(1);
+    const original = await room.evaluate((c: HTMLCanvasElement) => c.width);
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.mouse.up();
+    await expect(room).toHaveAttribute('data-progress', '0');
+    await expect
+      .poll(() => room.evaluate((c: HTMLCanvasElement) => c.width))
+      .not.toBe(original);
+    await expect.poll(active).toBe(0);
+    await rollYarn(page);
+    await expect(room).toHaveAttribute('data-arrivals', 'resting', {
+      timeout: 8000,
+    });
+    expect(await active()).toBe(0);
+    expect(await scratch.evaluate((s) => s.size)).toBeGreaterThanOrEqual(3);
+    await scratch.dispose();
+  },
+);
