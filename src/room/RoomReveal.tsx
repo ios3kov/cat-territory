@@ -1,11 +1,17 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type RefObject,
+} from 'react';
 import type { CellState, Level } from '../game';
 import imageUrl from './living.avif';
 import faceUrl from '../attic/faces.webp';
 import { followRoll } from './light';
 import { roomFrames } from './frames';
 import { createTurns } from './turns';
-import { duration, firstPeek, furnishedAt, roomTime } from './jumps';
+import { duration, roomPose, roomTime } from './jumps';
 import { roomPixels } from './stage';
 import './room.css';
 
@@ -72,6 +78,10 @@ export function RoomReveal({
   const ref = useRef<HTMLCanvasElement>(null);
   // The last Auto X timers may update marks after the winning move.
   const [winningBoard] = useState(board);
+  const turnsRef = useRef<ReturnType<typeof createTurns> | null>(null);
+  useLayoutEffect(() => {
+    turnsRef.current?.refreshMarks();
+  }, [board]);
   useEffect(() => {
     const canvas = ref.current;
     const grid = canvas?.parentElement?.querySelector<HTMLElement>('.board');
@@ -95,6 +105,7 @@ export function RoomReveal({
     let skipped = false;
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
     const turns = createTurns(grid, level.size);
+    turnsRef.current = turns;
     const render = () => {
       frame = 0;
       if (disposed || !paint) return;
@@ -126,9 +137,7 @@ export function RoomReveal({
             : 'resting';
       // Commit the tiles, the automated roll and the room together. A
       // direct drag still moves the handle immediately under the finger.
-      // Until the first kitten appears, the furnished frame is unchanged.
-      const pose = time > furnishedAt && time <= firstPeek ? furnishedAt : time;
-      paint.draw(pose, () => {
+      paint.draw(roomPose(time), () => {
         displayed = position;
         turns.sync(position, simple);
         if (arrivals === 'waiting' && follow === followSlider)
@@ -248,6 +257,7 @@ export function RoomReveal({
       observer.observe(grid);
     });
     return () => {
+      turnsRef.current = null;
       turns.clear();
       disposed = true;
       caughtUp?.();

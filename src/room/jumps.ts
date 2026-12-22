@@ -7,6 +7,9 @@ export const furnishedAt = 2200;
 export const firstPeek = furnishedAt + 105;
 export const duration = 4640;
 const lastPeek = duration - 1130;
+const lastLead = 214;
+const softFlight = 329;
+const softRelax = 146;
 
 // The handle can reach the last furnishing frame, but only a confirmed
 // release starts the independent clock for the cats.
@@ -62,9 +65,10 @@ export function planJumps(
       : firstPeek + (lastPeek - firstPeek - 195) * beat;
     // The cat on the sofa waits a beat before pushing off.
     const habit = (index + cat.col + cat.row * 3) % 4;
-    const launch = peek + (final ? 214 : [178, 196, 187, 205][habit]);
-    const touch = launch + (cat.soft ? 329 : [300, 313, 320, 306][habit]);
-    const relax = touch + (cat.soft ? 146 : 113);
+    const launch = peek + (final ? lastLead : [178, 196, 187, 205][habit]);
+    const touch =
+      launch + (cat.soft ? softFlight : [300, 313, 320, 306][habit]);
+    const relax = touch + (cat.soft ? softRelax : 113);
     const face = faces[cat.row]!;
     const sleep = [0, 2, 7, 9].includes(face);
     const resting = sleep
@@ -91,6 +95,15 @@ export type Jump = ReturnType<typeof planJumps>[number];
 const tailDuration = 411;
 const tailLead = 12;
 export const settledAt = (c: Jump) => c.relax + tailDuration - tailLead;
+
+// Reuse the identical frames at both ends of the jump sequence. The
+// completion callback still follows the original clock, even at 120 Hz.
+export const lastMotionAt =
+  lastPeek + lastLead + softFlight + softRelax + tailDuration - tailLead;
+export function roomPose(time: number) {
+  if (time >= lastMotionAt) return duration;
+  return time > furnishedAt && time <= firstPeek ? furnishedAt : time;
+}
 
 function ease(t: number) {
   const x = Math.min(1, Math.max(0, t));

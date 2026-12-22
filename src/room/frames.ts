@@ -72,6 +72,9 @@ export function roomFrames(
 
   function send() {
     if (!worker || !active || !ready) return;
+    // The worker releases its furniture atlas during arrivals. A replay
+    // that needs to rewind can still use the original decoded image.
+    if (displayed > firstPeek && active.time < displayed) return recover();
     try {
       worker.postMessage(active.time);
     } catch {
