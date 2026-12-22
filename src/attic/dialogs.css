@@ -311,6 +311,59 @@
   color: #204f43;
   display: block;
 }
+.export-entry {
+  border-top: 1px solid #93632c38;
+}
+.export-progress {
+  padding-block: 18px 6px;
+  text-wrap: pretty;
+}
+.export-progress p + p,
+.export-progress [role='status'] + p,
+.export-progress input + p {
+  margin-top: 8px;
+}
+.export-progress strong {
+  color: #204f43;
+  font-weight: 900;
+}
+.modal .export-progress .primary-button {
+  margin: 16px 0 12px;
+  width: 100%;
+}
+.export-progress input {
+  display: block;
+  margin-top: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid #93632c;
+  border-radius: 10px;
+  font: 16px monospace;
+  background: #fffcf5;
+}
+.export-progress a {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  justify-content: center;
+  min-height: 46px;
+  background: #155747;
+  color: #fff8e4;
+  margin: 12px 0 6px;
+  border-radius: 14px;
+  font-weight: 900;
+}
+.export-progress :is(a, input):focus-visible {
+  outline: 2px solid #235c50;
+  outline-offset: 2px;
+}
+.export-back {
+  flex: none;
+  justify-content: center;
+  gap: 4px;
+  margin-bottom: 8px;
+}
 
 .achievement-summary {
   margin: 6px 0 0;
