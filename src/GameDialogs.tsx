@@ -18,6 +18,8 @@ import {
 } from './achievements';
 import { formatTime } from './game';
 import { FIRST_TEN_BY_TEN_INDEX } from './infiniteLevels';
+import { BEFORE_GAME_RELEASE_EVENT, hasGameOwnership } from './gameOwnership';
+import { inspectTransferCode, makeTransferCode } from './playerTransfer';
 type RulesProps = { onClose: () => void };
 type AchievementsProps = { onClose: () => void };
 export function trapTabKey(
@@ -75,9 +77,159 @@ function RuleSample({ pattern }: { pattern: string }) {
   );
 }
 
+function ExportProgress({
+  onClose,
+  onBack,
+}: RulesProps & { onBack: () => void }) {
+  const dialog = useDialogFocus(onBack);
+  const [result, setResult] = useState<
+    | { status: 'idle' | 'saving' | 'error' }
+    | { status: 'copied'; level: number }
+    | { status: 'manual'; level: number; code: string }
+  >({ status: 'idle' });
+  const manual = useRef<HTMLInputElement>(null);
+  useLayoutEffect(() => {
+    if (result.status === 'manual') {
+      manual.current?.focus();
+      manual.current?.select();
+    }
+  }, [result]);
+
+  async function copyProgress() {
+    if (result.status === 'saving') return;
+    // Capture a committed board even before the normal autosave delay.
+    const flush = new Event(BEFORE_GAME_RELEASE_EVENT, { cancelable: true });
+    if (!hasGameOwnership() || !window.dispatchEvent(flush)) {
+      setResult({ status: 'error' });
+      return;
+    }
+    try {
+      const code = makeTransferCode();
+      const { level } = inspectTransferCode(code);
+      setResult({ status: 'saving' });
+      try {
+        await navigator.clipboard.writeText(code);
+        setResult({ status: 'copied', level });
+      } catch {
+        setResult({ status: 'manual', level, code });
+      }
+    } catch {
+      setResult({ status: 'error' });
+    }
+  }
+
+  return (
+    <div className="overlay" role="presentation" onClick={onClose}>
+      <section
+        ref={dialog.dialogRef}
+        className="modal system-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="export-title"
+        onClick={(e) => e.stopPropagation()}
+        onKeyDown={dialog.onKeyDown}
+      >
+        <button
+          ref={dialog.closeRef}
+          className="close-button"
+          type="button"
+          onClick={onClose}
+          aria-label="Close transfer"
+        >
+          <X size={21} />
+        </button>
+        <div className="modal-heading">
+          <p className="eyebrow">Telegram</p>
+          <h2 id="export-title">Transfer progress</h2>
+        </div>
+        <div className="dialog-scroll export-progress">
+          <p>
+            Bring your board, records and achievements to Telegram. Your save
+            stays here too.
+          </p>
+          <p>Keep this one-time code private. It expires in 30&nbsp;minutes.</p>
+          <button
+            className="primary-button"
+            type="button"
+            aria-disabled={result.status === 'saving'}
+            onClick={(event) => {
+              // WebKit can leave keyboard focus outside the dialog after a tap.
+              event.currentTarget.focus({ preventScroll: true });
+              void copyProgress();
+            }}
+          >
+            {result.status === 'saving' ? 'Copying…' : 'Copy transfer code'}
+          </button>
+          <div role="status">
+            {result.status === 'error' &&
+              'Couldn’t save this board. Check browser storage and try again.'}
+            {result.status === 'copied' && (
+              <strong>Level {result.level} · Code copied</strong>
+            )}
+            {result.status === 'manual' && (
+              <strong>Level {result.level} · Copy the whole code below</strong>
+            )}
+          </div>
+          {result.status === 'manual' && (
+            <input
+              ref={manual}
+              readOnly
+              autoComplete="off"
+              spellCheck={false}
+              value={result.code}
+              aria-label="Transfer code"
+              onClick={(event) => event.currentTarget.select()}
+            />
+          )}
+          {(result.status === 'copied' || result.status === 'manual') && (
+            <>
+              <p>
+                Paste it in <strong>Rules → Transfer progress</strong>.
+              </p>
+              <a
+                href="https://t.me/WhereCatsNapBot?startapp&mode=fullscreen"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Open Telegram <ChevronRight size={17} aria-hidden="true" />
+              </a>
+            </>
+          )}
+        </div>
+        <button
+          className="disclosure-button export-back"
+          type="button"
+          onClick={onBack}
+        >
+          <ChevronLeft size={17} aria-hidden="true" /> Back to rules
+        </button>
+      </section>
+    </div>
+  );
+}
+
 export function RulesDialog({ onClose }: RulesProps) {
   const dialog = useDialogFocus(onClose);
   const [showMore, setShowMore] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const transfer = useRef<HTMLButtonElement>(null);
+  const returning = useRef(false);
+  useLayoutEffect(() => {
+    if (!exporting && returning.current) {
+      transfer.current?.focus();
+      returning.current = false;
+    }
+  }, [exporting]);
+  if (exporting)
+    return (
+      <ExportProgress
+        onClose={onClose}
+        onBack={() => {
+          returning.current = true;
+          setExporting(false);
+        }}
+      />
+    );
   return (
     <div className="overlay" role="presentation" onClick={onClose}>
       <section
@@ -186,6 +338,14 @@ export function RulesDialog({ onClose }: RulesProps) {
               </p>
             </div>
           )}
+          <button
+            ref={transfer}
+            className="disclosure-button export-entry"
+            type="button"
+            onClick={() => setExporting(true)}
+          >
+            Transfer to Telegram <ChevronRight size={17} aria-hidden="true" />
+          </button>
         </div>
         <button
           className="primary-button modal-primary attic-action"
